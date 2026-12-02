@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { NavLink } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { Menu, Moon, Plus, Search, Sun, X } from 'lucide-react'
@@ -22,6 +22,27 @@ export function BottomNav() {
   const { openTransaction, setCommandOpen } = useQuickActions()
   const { theme, toggle } = useTheme()
 
+  /*
+   * The sheet owns a history entry while it is open, so the phone's own back
+   * gesture closes it instead of navigating the page underneath. Closing from
+   * inside pops that entry; following a link replaces it.
+   */
+  const openMore = () => {
+    window.history.pushState({ ...window.history.state, ledgrSheet: true }, '')
+    setMoreOpen(true)
+  }
+  const closeMore = useCallback(() => {
+    if (window.history.state?.ledgrSheet) window.history.back()
+    else setMoreOpen(false)
+  }, [])
+
+  useEffect(() => {
+    if (!moreOpen) return
+    const onPop = () => setMoreOpen(false)
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [moreOpen])
+
   return (
     <>
       <AnimatePresence>
@@ -34,8 +55,8 @@ export function BottomNav() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: DURATION.fast, ease: EASE.out }}
-              onClick={() => setMoreOpen(false)}
-              className="fixed inset-0 z-40 bg-black/50 md:hidden"
+              onClick={closeMore}
+              className="fixed inset-0 z-40 touch-none bg-black/50 md:hidden"
             />
 
             {/* A sheet rather than a full screen: the tail of the nav is a short
@@ -46,14 +67,21 @@ export function BottomNav() {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ duration: DURATION.base, ease: EASE.out }}
-              className="fixed inset-x-0 bottom-0 z-50 flex max-h-[80dvh] flex-col overflow-y-auto rounded-t-2xl border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+              drag="y"
+              dragConstraints={{ top: 0, bottom: 0 }}
+              dragElastic={{ top: 0, bottom: 0.6 }}
+              onDragEnd={(_event, info) => {
+                if (info.offset.y > 80 || info.velocity.y > 500) closeMore()
+              }}
+              className="fixed inset-x-0 bottom-0 z-50 flex max-h-[80dvh] flex-col overflow-y-auto overscroll-contain rounded-t-2xl border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
             >
-              <div className="flex items-center justify-between px-4 pt-4 pb-2">
+              <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border-strong" />
+              <div className="flex items-center justify-between px-4 pt-2 pb-2">
                 <h2 className="heading-tight text-[15px]">Menu</h2>
                 <button
                   type="button"
                   aria-label="Close menu"
-                  onClick={() => setMoreOpen(false)}
+                  onClick={closeMore}
                   className="grid size-11 place-items-center rounded-lg text-muted-foreground"
                 >
                   <X className="size-5" strokeWidth={2} />
@@ -63,7 +91,7 @@ export function BottomNav() {
               <button
                 type="button"
                 onClick={() => {
-                  setMoreOpen(false)
+                  closeMore()
                   setCommandOpen(true)
                 }}
                 className="mx-4 mb-2 flex h-11 items-center gap-2.5 rounded-lg bg-surface/60 px-3 text-[13.5px] font-medium text-muted-foreground inset-ring-1 inset-ring-border"
@@ -80,6 +108,7 @@ export function BottomNav() {
                       <NavLink
                         key={item.to}
                         to={item.to}
+                        replace
                         onClick={() => setMoreOpen(false)}
                         className={({ isActive }) =>
                           cn(
@@ -138,7 +167,7 @@ export function BottomNav() {
 
         <button
           type="button"
-          onClick={() => setMoreOpen(true)}
+          onClick={openMore}
           aria-expanded={moreOpen}
           className="flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-subtle-foreground"
         >
@@ -181,10 +210,7 @@ function BarLink({ item }: { item: (typeof BAR_ITEMS)[number] }) {
                 className="absolute inset-0 rounded-full bg-emerald/15"
               />
             )}
-            <item.icon
-              className="relative size-5"
-              strokeWidth={isActive ? 2.25 : 1.75}
-            />
+            <item.icon className="relative size-5" strokeWidth={isActive ? 2.25 : 1.75} />
           </span>
           <span className="text-[10px] font-medium">{item.label}</span>
         </>

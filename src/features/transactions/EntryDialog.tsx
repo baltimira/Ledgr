@@ -13,16 +13,12 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { AmountPad } from '@/components/brand/AmountPad'
 import { DatePicker } from '@/components/brand/DatePicker'
 import { IconPicker } from '@/components/IconPicker'
+import { useIsPhone } from '@/hooks/useIsPhone'
+import { EntrySteps } from './EntrySteps'
 import { useAccounts } from '@/features/accounts/hooks'
 import { useCategories } from '@/features/categories/hooks'
 import { useCreateTransaction, useUpdateTransaction } from '@/features/transactions/hooks'
@@ -38,8 +34,7 @@ export type EntryMode = CategoryKind | 'transfer'
 
 /** What the dialog is editing, if anything. */
 export type EntryRecord =
-  | { type: 'transaction'; row: TransactionRow }
-  | { type: 'transfer'; row: TransferRow }
+  { type: 'transaction'; row: TransactionRow } | { type: 'transfer'; row: TransferRow }
 
 const MODES = [
   { value: 'expense', label: 'Expense', icon: ArrowUpRight, tint: 'text-negative' },
@@ -105,6 +100,9 @@ export function EntryDialog({
   const held = open ? record : lastRecord
 
   const editing = Boolean(held)
+  const phone = useIsPhone()
+  // Restarts the phone flow at its first step each time the dialog opens.
+  const [session, setSession] = useState(0)
   const [mode, setMode] = useState<EntryMode>(initialMode)
   const [amountCents, setAmountCents] = useState(0)
   const [occurredOn, setOccurredOn] = useState(todayIso)
@@ -143,6 +141,7 @@ export function EntryDialog({
   useEffect(() => {
     if (!open) return
     setError(null)
+    setSession((n) => n + 1)
 
     if (held?.type === 'transfer') {
       const row = held.row
@@ -187,9 +186,7 @@ export function EntryDialog({
   const options = (accounts.data ?? []).filter(
     (account) => !account.deletedAt || account.id === accountId || account.id === toAccountId,
   )
-  const categoryOptions = (categories.data ?? []).filter(
-    (row) => !row.deletedAt || row.id === categoryId,
-  )
+  const categoryOptions = (categories.data ?? []).filter((row) => !row.deletedAt || row.id === categoryId)
   const category = categoryOptions.find((row) => row.id === categoryId)
 
   /*
@@ -247,6 +244,53 @@ export function EntryDialog({
       return updateTransaction.mutate({ id: held.row.id, input }, settle('Entry updated'))
     }
     createTransaction.mutate(input, settle(mode === 'expense' ? 'Expense added' : 'Income added'))
+  }
+
+  const submitLabel = editing ? 'Save changes' : isTransfer ? 'Record transfer' : `Add ${mode}`
+
+  if (phone) {
+    return (
+      <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+        <DialogContent
+          className="top-auto bottom-0 left-0 flex h-[94dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-t-3xl rounded-b-none px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          showCloseButton={false}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            ;(event.currentTarget as HTMLElement).focus()
+          }}
+        >
+          <EntrySteps
+            key={session}
+            mode={mode}
+            modes={MODES}
+            onSwitchMode={editing ? undefined : switchMode}
+            editing={editing}
+            amountCents={amountCents}
+            setAmountCents={setAmountCents}
+            occurredOn={occurredOn}
+            setOccurredOn={setOccurredOn}
+            accountId={accountId}
+            setAccountId={setAccountId}
+            toAccountId={toAccountId}
+            setToAccountId={setToAccountId}
+            categoryId={categoryId}
+            setCategoryId={setCategoryId}
+            name={name}
+            setName={setName}
+            icon={icon}
+            setIcon={setIcon}
+            note={note}
+            setNote={setNote}
+            accounts={options}
+            categories={categoryOptions}
+            error={error}
+            pending={pending}
+            submitLabel={submitLabel}
+            onSubmit={submit}
+          />
+        </DialogContent>
+      </Dialog>
+    )
   }
 
   return (
@@ -379,11 +423,7 @@ export function EntryDialog({
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <Label htmlFor="entry-name">Name</Label>
-                  <Input
-                    id="entry-name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                  />
+                  <Input id="entry-name" value={name} onChange={(event) => setName(event.target.value)} />
                 </div>
 
                 <div className="flex min-w-0 flex-col gap-1.5">
@@ -438,13 +478,7 @@ export function EntryDialog({
               ) : (
                 <Check className="size-4" strokeWidth={2.25} />
               )}
-              {pending
-                ? 'Saving…'
-                : editing
-                  ? 'Save changes'
-                  : isTransfer
-                    ? 'Record transfer'
-                    : `Add ${mode}`}
+              {pending ? 'Saving…' : submitLabel}
             </Button>
           </DialogFooter>
         </form>

@@ -128,7 +128,7 @@ export function PortfolioHero() {
 
         <div className="relative z-10 flex w-full flex-col gap-2 px-5 py-5 lg:min-h-[152px] lg:w-[30%] lg:min-w-[360px] lg:px-6">
           <div className="flex items-start justify-between gap-2">
-            <span className="label-mono">Portfolio value</span>
+            <span className="label-mono shrink-0 whitespace-nowrap">Portfolio value</span>
             <div className="flex items-center gap-1.5">
               <Tabs value={range} onValueChange={(v) => setRange(v as Range)}>
                 <TabsList variant="line" className="h-6 gap-2.5 p-0">

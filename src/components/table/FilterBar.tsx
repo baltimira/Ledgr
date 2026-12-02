@@ -86,7 +86,7 @@ export function FilterBar({
         <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 text-muted-foreground"
+          className="gap-1.5 self-end text-muted-foreground sm:self-auto"
           onClick={() => onChange({ search: '', accountId: ANY, categoryId: ANY })}
         >
           <X className="size-3.5" strokeWidth={2.25} />
