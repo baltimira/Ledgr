@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, format, parseISO } from 'date-fns'
 import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, CircleOff, X } from 'lucide-react'
@@ -85,6 +85,28 @@ export function EntrySteps(props: EntryStepsProps) {
    */
   const keyboardProxy = useRef<HTMLInputElement>(null)
   const [focusName, setFocusName] = useState(false)
+  const nameInput = useRef<HTMLInputElement>(null)
+
+  // preventScroll: a plain focus scrolls the sheet to the field while the
+  // step is still sliding in, which is what made the transition jump.
+  useEffect(() => {
+    if (step === 'details' && focusName) nameInput.current?.focus({ preventScroll: true })
+  }, [step, focusName])
+
+  /*
+   * Each step has its own height, and the sheet is sized to its content, so a
+   * step change used to snap the sheet to the new height under the slide. The
+   * frame animates to the incoming step's measured height instead.
+   */
+  const [contentHeight, setContentHeight] = useState<number | 'auto'>('auto')
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setContentHeight(entry.borderBoxSize[0]?.blockSize ?? node.offsetHeight)
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
 
   const go = (next: Step) => {
     setDirection(order.indexOf(next) >= order.indexOf(step) ? 1 : -1)
@@ -153,7 +175,13 @@ export function EntrySteps(props: EntryStepsProps) {
         Enter an amount, then choose where it goes, one step at a time.
       </DialogDescription>
 
-      <div className="relative flex min-h-0 flex-auto flex-col overflow-x-hidden">
+      <motion.div
+        className="relative min-h-0 overflow-hidden"
+        style={{ maxHeight: 'calc(92dvh - 5.5rem)' }}
+        initial={false}
+        animate={{ height: contentHeight }}
+        transition={{ duration: reducedMotion ? 0 : DURATION.base, ease: EASE.out }}
+      >
         <AnimatePresence mode="popLayout" initial={false} custom={direction}>
           <motion.div
             key={step}
@@ -162,198 +190,200 @@ export function EntrySteps(props: EntryStepsProps) {
             animate={{ opacity: 1, x: 0 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: direction * -40 }}
             transition={{ duration: DURATION.fast, ease: EASE.out }}
-            className="flex min-h-0 flex-auto flex-col overflow-y-auto pt-2"
+            className="h-full overflow-y-auto overscroll-contain"
           >
-            {step === 'amount' && (
-              <div className="flex flex-1 flex-col gap-4">
-                {props.onSwitchMode && (
-                  <div className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-surface/60 p-1">
-                    {props.modes.map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        onClick={() => props.onSwitchMode?.(option.value)}
-                        className={cn(
-                          'flex h-10 items-center justify-center gap-1.5 rounded-lg text-[14px] font-medium transition-colors duration-150',
-                          mode === option.value
-                            ? 'border border-border bg-card text-foreground'
-                            : 'text-muted-foreground',
-                        )}
-                      >
-                        <option.icon
-                          className={cn('size-4', mode === option.value && option.tint)}
-                          strokeWidth={2.25}
-                        />
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <AmountPad
-                  cents={props.amountCents}
-                  onChange={props.setAmountCents}
-                  tone={mode === 'income' ? 'positive' : 'inherit'}
-                />
-                <Button
-                  type="button"
-                  size="lg"
-                  className="mt-auto h-12 text-[15px]"
-                  disabled={props.amountCents <= 0}
-                  onClick={advance}
-                >
-                  {returnToDetails ? 'Done' : 'Continue'}
-                </Button>
-              </div>
-            )}
+            <div ref={measure} className="flex flex-col pt-2">
+              {step === 'amount' && (
+                <div className="flex flex-1 flex-col gap-4">
+                  {props.onSwitchMode && (
+                    <div className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-surface/60 p-1">
+                      {props.modes.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          onClick={() => props.onSwitchMode?.(option.value)}
+                          className={cn(
+                            'flex h-10 items-center justify-center gap-1.5 rounded-lg text-[14px] font-medium transition-colors duration-150',
+                            mode === option.value
+                              ? 'border border-border bg-card text-foreground'
+                              : 'text-muted-foreground',
+                          )}
+                        >
+                          <option.icon
+                            className={cn('size-4', mode === option.value && option.tint)}
+                            strokeWidth={2.25}
+                          />
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <AmountPad
+                    cents={props.amountCents}
+                    onChange={props.setAmountCents}
+                    tone={mode === 'income' ? 'positive' : 'inherit'}
+                  />
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="mt-auto h-12 text-[15px]"
+                    disabled={props.amountCents <= 0}
+                    onClick={advance}
+                  >
+                    {returnToDetails ? 'Done' : 'Continue'}
+                  </Button>
+                </div>
+              )}
 
-            {step === 'category' && (
-              <div className="grid grid-cols-3 gap-2 pb-2">
-                {categories.map((row) => (
+              {step === 'category' && (
+                <div className="grid grid-cols-3 gap-2 pb-2">
+                  {categories.map((row) => (
+                    <Tile
+                      key={row.id}
+                      choice={row}
+                      selected={row.id === props.categoryId}
+                      onSelect={() => {
+                        props.setCategoryId(row.id)
+                        advance()
+                      }}
+                    />
+                  ))}
                   <Tile
-                    key={row.id}
-                    choice={row}
-                    selected={row.id === props.categoryId}
+                    choice={{ id: '', name: 'No category', icon: null }}
+                    fallbackIcon={CircleOff}
+                    muted
+                    selected={!props.categoryId}
                     onSelect={() => {
-                      props.setCategoryId(row.id)
+                      props.setCategoryId('')
                       advance()
                     }}
                   />
-                ))}
-                <Tile
-                  choice={{ id: '', name: 'No category', icon: null }}
-                  fallbackIcon={CircleOff}
-                  muted
-                  selected={!props.categoryId}
-                  onSelect={() => {
-                    props.setCategoryId('')
-                    advance()
-                  }}
-                />
-              </div>
-            )}
-
-            {(step === 'account' || step === 'to') && (
-              <div className="flex flex-col gap-2 pb-2">
-                {accounts
-                  .filter((row) => step === 'account' || row.id !== props.accountId)
-                  .map((row) => {
-                    const selected = row.id === (step === 'account' ? props.accountId : props.toAccountId)
-                    return (
-                      <ChoiceRow
-                        key={row.id}
-                        choice={row}
-                        selected={selected}
-                        onSelect={() => {
-                          if (step === 'account') {
-                            props.setAccountId(row.id)
-                            if (row.id === props.toAccountId) props.setToAccountId('')
-                          } else {
-                            props.setToAccountId(row.id)
-                          }
-                          advance()
-                        }}
-                      />
-                    )
-                  })}
-              </div>
-            )}
-
-            {step === 'details' && (
-              <div className="flex flex-1 flex-col gap-4">
-                <button
-                  type="button"
-                  onClick={() => jump('amount')}
-                  className="flex flex-col items-center gap-1 rounded-xl py-2 active:bg-card"
-                >
-                  <Money
-                    cents={props.amountCents}
-                    tone={mode === 'income' ? 'positive' : 'inherit'}
-                    className="display-tight text-[40px] leading-none"
-                  />
-                  <span className="label-mono">Tap to change</span>
-                </button>
-
-                {!isTransfer && (
-                  <div className="flex items-center gap-2">
-                    <IconPicker
-                      value={props.icon}
-                      onChange={props.setIcon}
-                      fallback={category?.icon ?? (mode === 'expense' ? 'receipt' : 'banknote')}
-                    />
-                    <Input
-                      value={props.name}
-                      onChange={(event) => props.setName(event.target.value)}
-                      aria-label="Name"
-                      placeholder="Name (optional)"
-                      autoFocus={focusName}
-                      enterKeyHint="done"
-                      onKeyDown={(event) => {
-                        // Return puts the keyboard away so the summary can be
-                        // checked; saving stays a deliberate tap.
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          event.currentTarget.blur()
-                        }
-                      }}
-                      className="h-12 flex-1 text-[16px]"
-                    />
-                  </div>
-                )}
-
-                <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
-                  {isTransfer ? (
-                    <>
-                      <SummaryRow label="From" onClick={() => jump('account')}>
-                        <ChoiceLabel choice={account} empty="Pick an account" />
-                      </SummaryRow>
-                      <SummaryRow label="To" onClick={() => jump('to')}>
-                        <ChoiceLabel choice={toAccount} empty="Pick an account" />
-                      </SummaryRow>
-                    </>
-                  ) : (
-                    <>
-                      <SummaryRow label="Category" onClick={() => jump('category')}>
-                        <ChoiceLabel choice={category} empty="No category" />
-                      </SummaryRow>
-                      <SummaryRow label="Account" onClick={() => jump('account')}>
-                        <ChoiceLabel choice={account} empty="Pick an account" />
-                      </SummaryRow>
-                    </>
-                  )}
                 </div>
+              )}
 
-                <DateChoice value={props.occurredOn} onChange={props.setOccurredOn} />
+              {(step === 'account' || step === 'to') && (
+                <div className="flex flex-col gap-2 pb-2">
+                  {accounts
+                    .filter((row) => step === 'account' || row.id !== props.accountId)
+                    .map((row) => {
+                      const selected = row.id === (step === 'account' ? props.accountId : props.toAccountId)
+                      return (
+                        <ChoiceRow
+                          key={row.id}
+                          choice={row}
+                          selected={selected}
+                          onSelect={() => {
+                            if (step === 'account') {
+                              props.setAccountId(row.id)
+                              if (row.id === props.toAccountId) props.setToAccountId('')
+                            } else {
+                              props.setToAccountId(row.id)
+                            }
+                            advance()
+                          }}
+                        />
+                      )
+                    })}
+                </div>
+              )}
 
-                {isTransfer && (
-                  <Input
-                    value={props.note}
-                    onChange={(event) => props.setNote(event.target.value)}
-                    aria-label="Note"
-                    placeholder="Note (optional)"
-                    className="h-12 text-[16px]"
-                  />
-                )}
+              {step === 'details' && (
+                <div className="flex flex-1 flex-col gap-4">
+                  <button
+                    type="button"
+                    onClick={() => jump('amount')}
+                    className="flex flex-col items-center gap-1 rounded-xl py-2 active:bg-card"
+                  >
+                    <Money
+                      cents={props.amountCents}
+                      tone={mode === 'income' ? 'positive' : 'inherit'}
+                      className="display-tight text-[40px] leading-none"
+                    />
+                    <span className="label-mono">Tap to change</span>
+                  </button>
 
-                {props.error && <p className="text-[14px] text-destructive">{props.error}</p>}
-
-                <Button
-                  type="submit"
-                  size="lg"
-                  className="mt-auto h-12 gap-1.5 text-[15px]"
-                  disabled={props.pending}
-                >
-                  {isTransfer && !editing ? (
-                    <ArrowLeftRight className="size-4" strokeWidth={2.25} />
-                  ) : (
-                    <Check className="size-4" strokeWidth={2.25} />
+                  {!isTransfer && (
+                    <div className="flex items-center gap-2">
+                      <IconPicker
+                        value={props.icon}
+                        onChange={props.setIcon}
+                        fallback={category?.icon ?? (mode === 'expense' ? 'receipt' : 'banknote')}
+                      />
+                      <Input
+                        value={props.name}
+                        onChange={(event) => props.setName(event.target.value)}
+                        aria-label="Name"
+                        placeholder="Name (optional)"
+                        ref={nameInput}
+                        enterKeyHint="done"
+                        onKeyDown={(event) => {
+                          // Return puts the keyboard away so the summary can be
+                          // checked; saving stays a deliberate tap.
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            event.currentTarget.blur()
+                          }
+                        }}
+                        className="h-12 flex-1 text-[16px]"
+                      />
+                    </div>
                   )}
-                  {props.pending ? 'Saving…' : props.submitLabel}
-                </Button>
-              </div>
-            )}
+
+                  <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
+                    {isTransfer ? (
+                      <>
+                        <SummaryRow label="From" onClick={() => jump('account')}>
+                          <ChoiceLabel choice={account} empty="Pick an account" />
+                        </SummaryRow>
+                        <SummaryRow label="To" onClick={() => jump('to')}>
+                          <ChoiceLabel choice={toAccount} empty="Pick an account" />
+                        </SummaryRow>
+                      </>
+                    ) : (
+                      <>
+                        <SummaryRow label="Category" onClick={() => jump('category')}>
+                          <ChoiceLabel choice={category} empty="No category" />
+                        </SummaryRow>
+                        <SummaryRow label="Account" onClick={() => jump('account')}>
+                          <ChoiceLabel choice={account} empty="Pick an account" />
+                        </SummaryRow>
+                      </>
+                    )}
+                  </div>
+
+                  <DateChoice value={props.occurredOn} onChange={props.setOccurredOn} />
+
+                  {isTransfer && (
+                    <Input
+                      value={props.note}
+                      onChange={(event) => props.setNote(event.target.value)}
+                      aria-label="Note"
+                      placeholder="Note (optional)"
+                      className="h-12 text-[16px]"
+                    />
+                  )}
+
+                  {props.error && <p className="text-[14px] text-destructive">{props.error}</p>}
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="mt-auto h-12 gap-1.5 text-[15px]"
+                    disabled={props.pending}
+                  >
+                    {isTransfer && !editing ? (
+                      <ArrowLeftRight className="size-4" strokeWidth={2.25} />
+                    ) : (
+                      <Check className="size-4" strokeWidth={2.25} />
+                    )}
+                    {props.pending ? 'Saving…' : props.submitLabel}
+                  </Button>
+                </div>
+              )}
+            </div>
           </motion.div>
         </AnimatePresence>
-      </div>
+      </motion.div>
     </form>
   )
 }
