@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import { Menu, Moon, Plus, Search, Sun, X } from 'lucide-react'
+import { Menu, Moon, Plus, Sun, X } from 'lucide-react'
 import { BAR_ITEMS, MORE_GROUPS } from '@/components/layout/nav'
 import { useQuickActions } from '@/features/quick-actions/QuickActions'
 import { useTheme } from '@/lib/theme'
@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
  */
 export function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false)
-  const { openTransaction, setCommandOpen } = useQuickActions()
+  const { openTransaction } = useQuickActions()
   const { theme, toggle } = useTheme()
 
   /*
@@ -88,17 +88,6 @@ export function BottomNav() {
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  closeMore()
-                  setCommandOpen(true)
-                }}
-                className="mx-4 mb-2 flex h-11 items-center gap-2.5 rounded-lg bg-surface/60 px-3 text-[13.5px] font-medium text-muted-foreground inset-ring-1 inset-ring-border"
-              >
-                <Search className="size-4 shrink-0" strokeWidth={2} />
-                Search
-              </button>
 
               <nav className="flex flex-col px-2 pb-2">
                 {MORE_GROUPS.map((group, index) => (
