@@ -247,7 +247,7 @@ function KpiStat({ label, value, bordered }: { label: string; value: ReactNode; 
         bordered && 'border-x border-border',
       )}
     >
-      <span className="label-mono transition-colors duration-150 group-hoverfine:text-muted-foreground">
+      <span className="label-mono whitespace-nowrap transition-colors duration-150 max-sm:tracking-[0.06em] group-hoverfine:text-muted-foreground">
         {label}
       </span>
       <div className="mt-1">{value}</div>

@@ -251,7 +251,7 @@ export function FundChart() {
               {/* Fills whatever height the row's tallest column settles on
                   (the holdings list, once it has more than a few rows) —
                   min-height is the floor for a short list, not a fixed size. */}
-              <div className="min-h-[240px] flex-1">
+              <div className="h-[240px] lg:h-auto lg:min-h-[240px] lg:flex-1">
                 <Chart build={build} height="100%" />
               </div>
             </>

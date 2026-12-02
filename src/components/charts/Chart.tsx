@@ -17,6 +17,7 @@ import type { EChartsOption } from 'echarts'
 import { CHART_TOKENS, baseOption, type Tokens } from '@/lib/charts'
 import { useResolvedTokens } from '@/hooks/useCssVariable'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
+import { useFinePointer } from '@/hooks/useFinePointer'
 import { useTheme } from '@/lib/theme'
 
 // Registering only what the dashboard draws keeps the bundle far below the
@@ -46,6 +47,7 @@ export function Chart({ build, height = 240, className, onEvents }: ChartProps) 
   const tokens = useResolvedTokens(CHART_TOKENS)
   const reducedMotion = usePrefersReducedMotion()
   const { theme } = useTheme()
+  const finePointer = useFinePointer()
   const ready = Boolean(tokens['--foreground'])
 
   const option = useMemo(() => {
@@ -55,12 +57,14 @@ export function Chart({ build, height = 240, className, onEvents }: ChartProps) 
     // `tooltip` is merged rather than replaced: every chart defines its own
     // trigger and formatter, and a shallow spread would drop the shared
     // colours, appendTo and styling along with them.
+    // No tooltips on touch: a tap leaves one pinned over the chart, and it
+    // stays stuck there while the page scrolls.
     return {
       ...base,
       ...custom,
-      tooltip: { ...base.tooltip, ...custom.tooltip },
+      tooltip: { ...base.tooltip, ...custom.tooltip, ...(finePointer ? {} : { show: false }) },
     }
-  }, [tokens, reducedMotion, build, ready])
+  }, [tokens, reducedMotion, build, ready, finePointer])
 
   if (!ready) return <div style={{ height }} className={className} />
 

@@ -24,7 +24,6 @@ export function FilterBar({
   accounts,
   categories,
   active,
-  placeholder = 'Search',
 }: {
   filters: Filters
   onChange: (patch: Partial<Filters>) => void
@@ -32,7 +31,6 @@ export function FilterBar({
   /** Omitted where a list has no category to filter on, as transfers do not. */
   categories?: Option[]
   active: boolean
-  placeholder?: string
 }) {
   // The field is typed into far faster than a round-trip, so it holds its own
   // value and hands it to the URL once the typing pauses.
@@ -59,8 +57,7 @@ export function FilterBar({
         <Input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder={placeholder}
-          aria-label={placeholder}
+          aria-label="Search"
           /* Opaque: the dither field behind the page reads straight through a
              transparent control and competes with the text in it. */
           className="bg-surface pl-8.5 dark:bg-surface"

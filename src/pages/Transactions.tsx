@@ -325,7 +325,6 @@ export default function Transactions() {
           accounts={accounts.data ?? NO_ROWS}
           categories={isTransferView ? undefined : (categories.data ?? NO_ROWS)}
           active={filtersActive}
-          placeholder={isTransferView ? 'Search notes and accounts' : 'Search names, categories and accounts'}
         />
 
         <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">

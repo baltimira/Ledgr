@@ -64,11 +64,8 @@ export function FlowChart({
         // Sparse, every point carries its own figure, so axis ticks would only
         // repeat the annotation and the split lines alone give the scale.
         yAxis: dense ? moneyAxis(tokens) : { ...moneyAxis(tokens), axisLabel: { show: false } },
-        /* Off on touch while every figure is printed above its point: there
-           it adds nothing and fires on each swipe past the card. Dense, the
-           tooltip is the only way to read a month's figure. */
         tooltip: {
-          show: finePointer || dense,
+          show: finePointer,
           trigger: 'axis',
           axisPointer: {
             type: 'line',
@@ -173,7 +170,7 @@ export function BalanceChart({ month, range }: { month: string; range: Dashboard
         xAxis: categoryAxis(tokens, monthAxisLabels(data.map((d) => d.month))),
         yAxis: dense ? moneyAxis(tokens) : { ...moneyAxis(tokens), axisLabel: { show: false } },
         tooltip: {
-          show: finePointer || dense,
+          show: finePointer,
           trigger: 'axis',
           axisPointer: {
             type: 'shadow',

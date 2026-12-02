@@ -69,43 +69,45 @@ export function TargetsDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-[440px]">
         <DialogHeader>
           <DialogTitle>Target allocation</DialogTitle>
           <DialogDescription className="sr-only">
-            The share of the portfolio each holding should reach. Leave one at 0% to track it
-            without a target.
+            The share of the portfolio each holding should reach. Leave one at 0% to track it without a
+            target.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={submit} className="flex flex-col gap-3">
-          {holdings.map((h) => (
-            <div key={h.isin} className="flex items-center gap-3">
-              {/* Label itself is a flex container (shadcn's base class), so
+        <form onSubmit={submit} className="flex min-h-0 flex-col gap-3">
+          <div className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1">
+            {holdings.map((h) => (
+              <div key={h.isin} className="flex items-center gap-3">
+                {/* Label itself is a flex container (shadcn's base class), so
                   `truncate` on it directly doesn't clip — the anonymous flex
                   item wrapping its text keeps the text's full intrinsic
                   width instead of shrinking to the row. An inner block span
                   truncates correctly. */}
-              <Label htmlFor={`target-${h.isin}`} className="min-w-0 flex-1 font-normal">
-                <span className="block truncate">{fundLabel(h)}</span>
-              </Label>
-              <div className="relative w-[84px] shrink-0">
-                <Input
-                  id={`target-${h.isin}`}
-                  inputMode="decimal"
-                  placeholder="0"
-                  value={values[h.isin] ?? ''}
-                  onChange={(event) =>
-                    setValues((prev) => ({ ...prev, [h.isin]: event.target.value.replace(',', '.') }))
-                  }
-                  className="tabular pr-6 text-right"
-                />
-                <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-subtle-foreground">
-                  %
-                </span>
+                <Label htmlFor={`target-${h.isin}`} className="min-w-0 flex-1 font-normal">
+                  <span className="block truncate">{fundLabel(h)}</span>
+                </Label>
+                <div className="relative w-[84px] shrink-0">
+                  <Input
+                    id={`target-${h.isin}`}
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={values[h.isin] ?? ''}
+                    onChange={(event) =>
+                      setValues((prev) => ({ ...prev, [h.isin]: event.target.value.replace(',', '.') }))
+                    }
+                    className="tabular pr-6 text-right"
+                  />
+                  <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-subtle-foreground">
+                    %
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
 
           <div className="flex items-center justify-between border-t border-border pt-2.5 text-[12.5px]">
             <span className="text-subtle-foreground">Unassigned</span>
