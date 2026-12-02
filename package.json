@@ -18,6 +18,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply ledgr --remote",
     "db:seed": "tsx scripts/db-seed.ts",
     "db:reset": "tsx scripts/db-reset.ts",
+    "db:pull": "tsx scripts/db-pull.ts",
     "icons": "tsx scripts/generate-icons.ts"
   },
   "dependencies": {

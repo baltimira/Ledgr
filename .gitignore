@@ -29,3 +29,7 @@ dev-dist
 # imported once and kept locally
 *.csv
 *.xls
+
+# Local pointer at the production D1 database, and its dumps
+wrangler.prod.toml
+backups/

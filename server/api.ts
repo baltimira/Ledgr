@@ -7,6 +7,7 @@ import {
   categoryInputSchema,
   fundPatchSchema,
   importOrdersInputSchema,
+  investmentAccountInputSchema,
   monthSchema,
   recurringRuleInputBaseSchema,
   recurringRuleInputSchema,
@@ -21,7 +22,7 @@ import {
 } from '../shared/schemas.ts'
 import { occurrenceDate } from '../shared/recurrence.ts'
 import { newId, nowIso, today, type DB } from './db.ts'
-import { runJobs } from './jobs.ts'
+import { backfillNetWorthSnapshots, runJobs } from './jobs.ts'
 import {
   computeHoldings,
   dailySeries,
@@ -41,6 +42,7 @@ import {
   listTransactions,
   listTransfers,
   monthlyTotals,
+  monthsSinceFirstTransaction,
   netWorthSeries,
   totalsByCategory,
 } from './queries.ts'
@@ -170,8 +172,12 @@ export function createApi() {
     const db = c.env.DB
     const id = c.req.param('id')
     found(await db.prepare('SELECT id FROM accounts WHERE id = ?').bind(id).first(), 'Account')
-    await db.prepare('UPDATE accounts SET deletedAt = ? WHERE id = ?').bind(nowIso(), id).run()
-    await db.prepare('UPDATE recurringRules SET isActive = 0 WHERE accountId = ?').bind(id).run()
+    // An archived account can't hold the portfolio's cash, so archiving it
+    // also unlinks the portfolio from net worth.
+    await db.batch([
+      db.prepare('UPDATE accounts SET deletedAt = ?, isInvestmentAccount = 0 WHERE id = ?').bind(nowIso(), id),
+      db.prepare('UPDATE recurringRules SET isActive = 0 WHERE accountId = ?').bind(id),
+    ])
     return c.json({ ok: true })
   })
 
@@ -516,9 +522,15 @@ export function createApi() {
       (latest, h) => (h.navAsOf && (!latest || h.navAsOf > latest) ? h.navAsOf : latest),
       null,
     )
-    const syncedAt = await db
-      .prepare("SELECT value FROM meta WHERE key = 'pricesSyncedAt'")
-      .first<{ value: string }>()
+    const [syncedAt, linkedAccount] = await Promise.all([
+      db.prepare("SELECT value FROM meta WHERE key = 'pricesSyncedAt'").first<{ value: string }>(),
+      db
+        .prepare(
+          `SELECT id, name, icon, balanceCents FROM accountBalances
+           WHERE isInvestmentAccount = 1 AND deletedAt IS NULL`,
+        )
+        .first<{ id: string; name: string; icon: string; balanceCents: number }>(),
+    ])
 
     return c.json({
       valueCents,
@@ -529,6 +541,7 @@ export function createApi() {
       dayChangeCents,
       navAsOf,
       syncedAt: syncedAt?.value ?? null,
+      linkedAccount: linkedAccount ?? null,
     })
   })
 
@@ -650,11 +663,33 @@ export function createApi() {
     // Runs after the response so a large first import doesn't make the
     // upload wait on a dozen FT round-trips; force only when a fund is new,
     // so a re-import of already-known orders doesn't bypass the throttle.
+    // Snapshots follow the sync: with a linked account, new orders and their
+    // prices both move past months' net worth.
     c.executionCtx?.waitUntil(
-      syncFundPrices(db, fetch, { force: newFunds > 0 }).catch((error: unknown) => console.error(error)),
+      syncFundPrices(db, fetch, { force: newFunds > 0 })
+        .then(() => backfillNetWorthSnapshots(db))
+        .catch((error: unknown) => console.error(error)),
     )
 
     return c.json({ inserted, skipped: input.orders.length - inserted, newFunds })
+  })
+
+  // Clear-then-set in one batch, so the unique index holding this to one
+  // account never sees two flagged rows mid-switch.
+  api.put('/investments/account', async (c) => {
+    const db = c.env.DB
+    const { accountId } = await body(c, investmentAccountInputSchema)
+    if (accountId) await assertAccountLive(db, accountId)
+    await db.batch([
+      db.prepare('UPDATE accounts SET isInvestmentAccount = 0 WHERE isInvestmentAccount = 1'),
+      ...(accountId
+        ? [db.prepare('UPDATE accounts SET isInvestmentAccount = 1 WHERE id = ?').bind(accountId)]
+        : []),
+    ])
+    // Linking rewrites every month's net worth, so the chart is rebuilt now
+    // rather than waiting up to 30 minutes for the scheduled run.
+    await backfillNetWorthSnapshots(db)
+    return c.json({ ok: true })
   })
 
   api.put('/investments/targets', async (c) => {
@@ -688,9 +723,16 @@ export function createApi() {
   )
   api.get('/analytics/net-worth', async (c) => c.json(await netWorthSeries(c.env.DB)))
 
+  // `months=all` runs from the first recorded transaction, so a new month
+  // never pushes the oldest ones off the chart.
   api.get('/analytics/monthly', async (c) => {
-    const months = Math.min(Math.max(Number(c.req.query('months') ?? 12), 1), 60)
-    return c.json(await monthlyTotals(c.env.DB, months, requireMonth(c)))
+    const endMonth = requireMonth(c)
+    const raw = c.req.query('months') ?? '12'
+    const months =
+      raw === 'all'
+        ? await monthsSinceFirstTransaction(c.env.DB, endMonth)
+        : Math.min(Math.max(Number(raw) || 12, 1), 240)
+    return c.json(await monthlyTotals(c.env.DB, months, endMonth))
   })
 
   api.get('/analytics/by-category', async (c) => {

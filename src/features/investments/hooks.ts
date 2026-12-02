@@ -2,7 +2,12 @@ import { useCallback } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { queryKeys } from '@/lib/queryKeys'
-import type { BrokerOrderInput, FundPatchInput, TargetsInput } from '@shared/schemas.ts'
+import type {
+  BrokerOrderInput,
+  FundPatchInput,
+  InvestmentAccountInput,
+  TargetsInput,
+} from '@shared/schemas.ts'
 
 /**
  * A narrower version of `useLedgerInvalidation`: a portfolio write touches
@@ -94,6 +99,14 @@ export function useRefreshPrices() {
   const invalidate = useInvestmentsInvalidation()
   return useMutation({
     mutationFn: () => api.investments.refreshPrices(),
+    onSuccess: invalidate,
+  })
+}
+
+export function useLinkInvestmentAccount() {
+  const invalidate = useInvestmentsInvalidation()
+  return useMutation({
+    mutationFn: (input: InvestmentAccountInput) => api.investments.setAccount(input),
     onSuccess: invalidate,
   })
 }

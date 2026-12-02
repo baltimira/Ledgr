@@ -7,6 +7,7 @@ import { DitherField } from '@/components/brand/DitherField'
 import { Money } from '@/components/brand/Money'
 import { ShareGrid } from '@/components/brand/ShareGrid'
 import { useAccounts } from '@/features/accounts/hooks'
+import { usePortfolioSummary } from '@/features/investments/hooks'
 import { useQuickActions } from '@/features/quick-actions/QuickActions'
 import { resolveIcon } from '@/lib/icons'
 import { allocateCells } from '@/lib/allocate'
@@ -35,10 +36,23 @@ const toneFor = (index: number) => TONES[index] ?? 'var(--chart-other)'
 
 export function AccountsPanel() {
   const accounts = useAccounts()
+  const portfolio = usePortfolioSummary()
   const { openAccount } = useQuickActions()
   const [active, setActive] = useState<string | null>(null)
 
-  const rows = accounts.data ?? []
+  // While an account is linked, net worth includes the funds' market value,
+  // so the block carries them as one more row or its cells would not add up
+  // to net worth. Appended last, so no account's hue shifts.
+  const invested =
+    portfolio.data?.linkedAccount && portfolio.data.valueCents > 0
+      ? {
+          id: 'invested-funds',
+          name: 'Invested funds',
+          icon: 'trending-up',
+          balanceCents: portfolio.data.valueCents,
+        }
+      : null
+  const rows = [...(accounts.data ?? []), ...(invested ? [invested] : [])]
   const tones = new Map(rows.map((account, index) => [account.id, toneFor(index)]))
   const ranked = [...rows].sort((a, b) => b.balanceCents - a.balanceCents)
 
@@ -114,10 +128,7 @@ export function AccountsPanel() {
                     {shares[index]}%
                   </span>
 
-                  <Money
-                    cents={account.balanceCents}
-                    className="w-[104px] shrink-0 text-right text-[13px]"
-                  />
+                  <Money cents={account.balanceCents} className="w-[104px] shrink-0 text-right text-[13px]" />
                 </li>
               )
             })}

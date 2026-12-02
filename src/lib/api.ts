@@ -26,6 +26,7 @@ import type {
   CategoryInput,
   FundPatchInput,
   RecurringRuleInput,
+  InvestmentAccountInput,
   TargetsInput,
   TransactionInput,
   TransferInput,
@@ -163,7 +164,7 @@ export const api = {
   analytics: {
     summary: (month: string) => request<DashboardSummary>(`/analytics/summary${search({ month })}`),
     netWorth: () => request<NetWorthSnapshot[]>('/analytics/net-worth'),
-    monthly: (month: string, months = 12) =>
+    monthly: (month: string, months: number | 'all' = 12) =>
       request<MonthlyTotals[]>(`/analytics/monthly${search({ month, months })}`),
     byCategory: (month: string, kind: 'expense' | 'income') =>
       request<CategoryTotal[]>(`/analytics/by-category${search({ month, kind })}`),
@@ -185,6 +186,8 @@ export const api = {
     updateFund: (isin: string, input: FundPatchInput) =>
       send<Fund>('PATCH', `/investments/funds/${isin}`, input),
     refreshPrices: () => send<{ updated: number }>('POST', '/investments/prices/refresh'),
+    setAccount: (input: InvestmentAccountInput) =>
+      send<{ ok: true }>('PUT', '/investments/account', input),
   },
 
   jobs: {

@@ -6,6 +6,8 @@ export interface Account {
   icon: string
   initialBalanceCents: number
   sortOrder: number
+  /** 0 or 1. At most one account holds the investment portfolio's cash. */
+  isInvestmentAccount: number
   createdAt: string
   deletedAt: string | null
 }
@@ -222,6 +224,8 @@ export interface PortfolioSummary {
   /** The most recent date any held fund has a price for. */
   navAsOf: string | null
   syncedAt: string | null
+  /** The account whose cash buys draw from and sells pay into, if any. */
+  linkedAccount: Pick<AccountBalance, 'id' | 'name' | 'icon' | 'balanceCents'> | null
 }
 
 export interface MonthlyContribution {

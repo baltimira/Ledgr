@@ -8,7 +8,7 @@ export const queryKeys = {
   recurring: () => ['recurring'] as const,
   summary: (month: string) => ['analytics', 'summary', month] as const,
   netWorth: () => ['analytics', 'net-worth'] as const,
-  monthly: (month: string, months: number) => ['analytics', 'monthly', month, months] as const,
+  monthly: (month: string, months: number | 'all') => ['analytics', 'monthly', month, months] as const,
   byCategory: (month: string, kind: string) =>
     ['analytics', 'by-category', month, kind] as const,
   budgetStatus: (month: string) => ['analytics', 'budget-status', month] as const,

@@ -18,6 +18,7 @@ import type {
   TransferSort,
 } from '../shared/schemas.ts'
 import type { DB } from './db.ts'
+import { computeHoldings, loadFunds, loadOrders, loadPrices } from './portfolio.ts'
 
 export function monthBounds(month: string): { start: string; end: string } {
   const start = `${month}-01`
@@ -26,9 +27,35 @@ export function monthBounds(month: string): { start: string; end: string } {
   return { start, end: `${format(next, 'yyyy-MM')}-01` }
 }
 
-/** Net worth is the sum of live account balances as they stood on `date`. */
-export async function netWorthAsOf(db: DB, date: string): Promise<number> {
-  // ?1 rather than four separate binds: the same date is read four times and
+/** Values the portfolio at a given date. */
+export type PortfolioValuer = (date: string) => number
+
+/** Loads orders and prices once, so a backfill over many months values each
+ *  month-end in memory instead of reloading the whole history per month. */
+export async function loadPortfolioValuer(db: DB): Promise<PortfolioValuer> {
+  const [funds, orders, prices] = await Promise.all([loadFunds(db), loadOrders(db), loadPrices(db)])
+  return (date) =>
+    computeHoldings(funds, orders, prices, date).reduce((sum, h) => sum + h.valueCents, 0)
+}
+
+export async function hasLinkedInvestmentAccount(db: DB): Promise<boolean> {
+  const row = await db
+    .prepare('SELECT 1 AS present FROM accounts WHERE isInvestmentAccount = 1 AND deletedAt IS NULL')
+    .first<{ present: number }>()
+  return Boolean(row)
+}
+
+/**
+ * Net worth is the sum of live account balances as they stood on `date` —
+ * the linked account's cash already net of buys and sells — plus, while an
+ * account is linked, the portfolio's market value on that date.
+ */
+export async function netWorthAsOf(
+  db: DB,
+  date: string,
+  valuePortfolio?: PortfolioValuer,
+): Promise<number> {
+  // ?1 rather than separate binds: the same date is read several times and
   // D1's ordered params let one bound value be referenced repeatedly.
   const row = await db
     .prepare(
@@ -44,6 +71,12 @@ export async function netWorthAsOf(db: DB, date: string): Promise<number> {
                      WHERE r.toAccountId = a.id AND r.occurredOn <= ?1), 0)
          - coalesce((SELECT sum(r.amountCents) FROM transfers r
                      WHERE r.fromAccountId = a.id AND r.occurredOn <= ?1), 0)
+         + CASE WHEN a.isInvestmentAccount = 1 THEN
+             coalesce((SELECT sum(CASE o.kind WHEN 'sell' THEN o.amountCents
+                                              WHEN 'buy' THEN -o.amountCents
+                                              ELSE 0 END)
+                       FROM investmentOrders o WHERE o.tradedOn <= ?1), 0)
+           ELSE 0 END
        ), 0) AS total
        FROM accounts a
        WHERE a.deletedAt IS NULL`,
@@ -51,13 +84,15 @@ export async function netWorthAsOf(db: DB, date: string): Promise<number> {
     .bind(date)
     .first<{ total: number }>()
 
-  return row!.total
+  if (!(await hasLinkedInvestmentAccount(db))) return row!.total
+  const value = valuePortfolio ?? (await loadPortfolioValuer(db))
+  return row!.total + value(date)
 }
 
 export async function listAccountBalances(db: DB, includeDeleted = false): Promise<AccountBalance[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, name, icon, sortOrder, deletedAt, initialBalanceCents, balanceCents
+      `SELECT id, name, icon, sortOrder, deletedAt, initialBalanceCents, isInvestmentAccount, balanceCents
        FROM accountBalances
        ${includeDeleted ? '' : 'WHERE deletedAt IS NULL'}
        ORDER BY sortOrder, name`,
@@ -259,6 +294,19 @@ export async function listTransfers(db: DB, query: TransferQuery): Promise<Page<
  * Income/expense totals per month, zero-filled so the chart has no gaps.
  * Reads `transactions` only — transfers are internal movement, not activity.
  */
+/** Months from the first transaction through `endMonth`, inclusive. Never
+ *  fewer than six, so a brand-new ledger still draws a readable axis. */
+export async function monthsSinceFirstTransaction(db: DB, endMonth: string): Promise<number> {
+  const row = await db
+    .prepare('SELECT min(substr(occurredOn, 1, 7)) AS first FROM transactions')
+    .first<{ first: string | null }>()
+  const MIN = 6
+  if (!row?.first || row.first > endMonth) return MIN
+  const [fy, fm] = row.first.split('-').map(Number)
+  const [ey, em] = endMonth.split('-').map(Number)
+  return Math.min(Math.max((ey! - fy!) * 12 + (em! - fm!) + 1, MIN), 240)
+}
+
 export async function monthlyTotals(db: DB, months: number, endMonth: string): Promise<MonthlyTotals[]> {
   const first = format(subMonths(parseISO(`${endMonth}-01`), months - 1), 'yyyy-MM')
   const { end } = monthBounds(endMonth)
@@ -376,11 +424,13 @@ export async function dashboardSummary(
     .prepare('SELECT 1 AS present FROM accounts WHERE deletedAt IS NULL LIMIT 1')
     .first<{ present: number }>()
 
+  const valuePortfolio = (await hasLinkedInvestmentAccount(db)) ? await loadPortfolioValuer(db) : undefined
+
   return {
-    netWorthCents: await netWorthAsOf(db, asOf),
+    netWorthCents: await netWorthAsOf(db, asOf, valuePortfolio),
     monthIncomeCents: totals!.incomeCents,
     monthExpenseCents: totals!.expenseCents,
     monthBalanceCents: totals!.incomeCents - totals!.expenseCents,
-    previousNetWorthCents: anyAccount ? await netWorthAsOf(db, previousMonthEnd) : null,
+    previousNetWorthCents: anyAccount ? await netWorthAsOf(db, previousMonthEnd, valuePortfolio) : null,
   }
 }

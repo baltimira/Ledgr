@@ -13,7 +13,7 @@ export function useNetWorthSeries() {
   return useQuery({ queryKey: queryKeys.netWorth(), queryFn: () => api.analytics.netWorth() })
 }
 
-export function useMonthlyTotals(month: string, months = 12) {
+export function useMonthlyTotals(month: string, months: number | 'all' = 12) {
   return useQuery({
     queryKey: queryKeys.monthly(month, months),
     queryFn: () => api.analytics.monthly(month, months),

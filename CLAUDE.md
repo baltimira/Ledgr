@@ -25,6 +25,7 @@ npm run db:migrate           # apply pending migrations to local D1
 npm run db:migrate:remote    # apply pending migrations to the deployed D1 database
 npm run db:reset             # wipe local D1, migrate, seed ~8 months of demo data
 npm run db:reset -- --empty  # wipe and migrate only — for checking empty states
+npm run db:pull              # copy production D1 into local (backup lands in backups/); needs gitignored wrangler.prod.toml
 npm run icons         # regenerate PWA icons from the grid mark
 ```
 
@@ -103,15 +104,15 @@ Three conventions worth knowing before editing:
 
 **Recurring transactions / subscriptions** — frequency + start date, for both income and expenses. Editing a series affects **future occurrences only**; already-posted transactions are untouched. Deleting a series stops future postings and leaves posted history intact.
 
-**Net worth snapshots** — sum of non-deleted account balances, keyed to the first of each month, holding the value as of that month's end (or today for the month in progress). The chart reads snapshots; it must not recompute from full history on load.
+**Net worth snapshots** — sum of non-deleted account balances, plus fund market value while an investments cash account is linked, keyed to the first of each month, holding the value as of that month's end (or today for the month in progress). The chart reads snapshots; it must not recompute from full history on load.
 
-**Investment portfolio** — a MyInvestor order history (`funds`, `investmentOrders`, `fundPrices`), deliberately unconnected to accounts or net worth: it is its own surface with its own value, not a balance folded into the ledger. An order's `kind` is `buy`, `sell`, `transferIn` or `transferOut`; the last two are MyInvestor "traspasos" and fund switches, which move a fund's own shares and cost basis but carry no external cash — `netContributedCents` and `monthlyContributions` (`server/portfolio.ts`) read `buy`/`sell` only, the same structural separation transfers get in the main ledger. Shares are `shareUnits` (× 1e8) and NAVs are `navMicros` (× 1e6), stored as exact scaled integers so a fully-sold position closes to precisely zero rather than a float residue — see `shared/brokerOrders.ts`'s `parseScaledDecimal`. Prices come from the Financial Times' unofficial fund-tearsheet and history endpoints (`server/prices.ts`, `syncFundPrices`), throttled to once per 4 hours and resolved by ISIN once per fund; a fund FT can't resolve (or a date it hasn't priced) falls back to the NAV recorded on its own order (`fundPrices.source = 'order'`, always overwritten once `'ft'` lands).
+**Investment portfolio** — a MyInvestor order history (`funds`, `investmentOrders`, `fundPrices`). It can be tied to the ledger through **one linked cash account** (`accounts.isInvestmentAccount`, held to a single row by a partial unique index; set on the Investments screen via `PUT /investments/account`). While linked, a `buy` takes its amount out of that account's balance and a `sell` pays it back, on `tradedOn` (the `accountBalances` view and `netWorthAsOf` both apply it), and net worth adds the portfolio's market value on top of account balances. With no account linked, the portfolio stays a separate surface and touches neither. Archiving the linked account unlinks it. Changing the link rebuilds net worth snapshots immediately. An order's `kind` is `buy`, `sell`, `transferIn` or `transferOut`; the last two are MyInvestor "traspasos" and fund switches, which move a fund's own shares and cost basis but carry no external cash — `netContributedCents` and `monthlyContributions` (`server/portfolio.ts`) read `buy`/`sell` only, the same structural separation transfers get in the main ledger. Shares are `shareUnits` (× 1e8) and NAVs are `navMicros` (× 1e6), stored as exact scaled integers so a fully-sold position closes to precisely zero rather than a float residue — see `shared/brokerOrders.ts`'s `parseScaledDecimal`. Prices come from the Financial Times' unofficial fund-tearsheet and history endpoints (`server/prices.ts`, `syncFundPrices`), throttled to once per 4 hours and resolved by ISIN once per fund; a fund FT can't resolve (or a date it hasn't priced) falls back to the NAV recorded on its own order (`fundPrices.source = 'order'`, always overwritten once `'ft'` lands).
 
 ## Scheduled work — `server/jobs.ts`
 
 Runs in the API process on boot and every 30 minutes, and is exposed at `POST /api/jobs/run`. Cron would be wrong here: the machine is often asleep when something falls due, so jobs instead catch up whatever was missed.
 
-Three steps, in order: post due recurring transactions, sync fund prices, then backfill net worth snapshots. The two are independent of each other — fund prices never feed net worth — but share the one scheduled entry point.
+Three steps, in order: post due recurring transactions, sync fund prices, then backfill net worth snapshots. Prices run before snapshots because, with a linked cash account, fund value is part of net worth.
 
 Two invariants hold the recurring side together, and both have tests:
 
@@ -122,7 +123,7 @@ The price sync has its own: **idempotency** from `fundPrices`' `(isin, pricedOn)
 
 ## Analytics surface
 
-Net worth over time (from snapshots); monthly income; monthly expense; monthly balance (income − expense); expense-by-category and income-by-category pie charts for a month-picker-selected month; account balances as a share of net worth (100 cells, one per percent, via `<ShareGrid>`);
+Net worth over time (from snapshots, including fund value while an account is linked); monthly income; monthly expense; monthly balance (income − expense); expense-by-category and income-by-category pie charts for a month-picker-selected month; account balances as a share of net worth (100 cells, one per percent, via `<ShareGrid>`);
 current-month budget status (spent vs. budget per category); filterable tables of the month's expenses, income and transfers, on `/transactions` via `<DataTable>` and `<FilterBar>`.
 
 Filtering is done by the API, not by the table: the server already takes month, kind, account,

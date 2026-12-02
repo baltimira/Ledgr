@@ -1,4 +1,5 @@
 import type { EChartsOption } from 'echarts'
+import { format, parseISO } from 'date-fns'
 import { formatEuro, formatEuroCompact } from '@/lib/format'
 
 export const CHART_TOKENS = [
@@ -136,4 +137,35 @@ export function tooltipRow(marker: string, label: string, cents: number): string
     <span style="display:flex;align-items:center;gap:6px">${marker}${label}</span>
     <span style="font-family:'DM Mono',monospace;font-variant-numeric:tabular-nums">${formatEuro(cents)}</span>
   </div>`
+}
+
+/** Past this many months a chart drops its per-point figures and shows a
+ *  scale instead: the figures would collide and hideOverlap would leave
+ *  an arbitrary scattering of them. */
+export const DENSE_MONTHS = 12
+
+/** Month ticks for a series that can span years: January and the first
+ *  month carry the year, so "Mar" is never ambiguous. */
+export function monthAxisLabels(months: string[]): string[] {
+  return months.map((month, index) => {
+    const date = parseISO(`${month}-01`)
+    return index === 0 || month.endsWith('-01') ? format(date, "MMM ''yy") : format(date, 'MMM')
+  })
+}
+
+/** Every month from the first to the last row, filling gaps with `empty`,
+ *  so a month with no activity still takes its place on the axis. */
+export function fillMonths<T extends { month: string }>(rows: T[], empty: (month: string) => T): T[] {
+  if (rows.length === 0) return rows
+  const byMonth = new Map(rows.map((row) => [row.month, row]))
+  const out: T[] = []
+  const cursor = parseISO(`${rows[0]!.month}-01`)
+  const last = rows[rows.length - 1]!.month
+  for (;;) {
+    const month = format(cursor, 'yyyy-MM')
+    out.push(byMonth.get(month) ?? empty(month))
+    if (month >= last) break
+    cursor.setMonth(cursor.getMonth() + 1)
+  }
+  return out
 }

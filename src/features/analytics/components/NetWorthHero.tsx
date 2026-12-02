@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/empty/EmptyState'
 import { GridMarkPulse } from '@/components/brand/GridMark'
 import { useNetWorthSeries, useSummary } from '@/features/analytics/hooks'
 import { useQuickActions } from '@/features/quick-actions/QuickActions'
+import { rangeStart, type DashboardRange } from '@/features/analytics/range'
 import {
   currentMonth,
   formatEuro,
@@ -17,12 +18,19 @@ import {
 import type { Tokens } from '@/lib/charts'
 import { cn } from '@/lib/utils'
 
-export function NetWorthHero({ month }: { month: string }) {
+export function NetWorthHero({ month, range }: { month: string; range: DashboardRange }) {
   const summary = useSummary(month)
   const series = useNetWorthSeries()
   const { openAccount } = useQuickActions()
 
-  const points = useMemo(() => series.data ?? [], [series.data])
+  // The same window as the flow charts below: ending at the picked month.
+  const points = useMemo(() => {
+    const start = rangeStart(range, month)
+    return (series.data ?? []).filter((p) => {
+      const m = p.capturedOn.slice(0, 7)
+      return m <= month && (!start || m >= start)
+    })
+  }, [series.data, range, month])
 
   const build = useCallback(
     (tokens: Tokens): EChartsOption => ({
@@ -36,8 +44,7 @@ export function NetWorthHero({ month }: { month: string }) {
       yAxis: {
         type: 'value',
         show: false,
-        min: (value: { min: number; max: number }) =>
-          value.min - (value.max - value.min) * 0.35 - 1,
+        min: (value: { min: number; max: number }) => value.min - (value.max - value.min) * 0.35 - 1,
       },
       tooltip: {
         trigger: 'axis',
@@ -92,7 +99,9 @@ export function NetWorthHero({ month }: { month: string }) {
   const changePercent = previous === null ? null : formatPercentChange(netWorth, previous)
   const hasHistory = points.length > 1
 
-  if (netWorth === 0 && points.length === 0) {
+  const recorded = series.data?.length ?? 0
+
+  if (netWorth === 0 && recorded === 0) {
     return (
       <section className="relative overflow-hidden rounded-2xl border border-border bg-card">
         <EmptyState
@@ -121,41 +130,32 @@ export function NetWorthHero({ month }: { month: string }) {
         )}
 
         <div className="relative z-10 flex w-full flex-col gap-0 px-5 py-5 lg:min-h-[152px] lg:w-[30%] lg:min-w-[340px] lg:px-6">
-        {/* Stated as of the viewed month, while the Balances panel below is
+          {/* Stated as of the viewed month, while the Balances panel below is
             always current. Say which, or the two totals look contradictory. */}
-        <span className="label-mono">
-          Net worth{month === currentMonth() ? '' : ` · end of ${formatMonthLong(month)}`}
-        </span>
+          <span className="label-mono">
+            Net worth{month === currentMonth() ? '' : ` · end of ${formatMonthLong(month)}`}
+          </span>
 
-        <Money
-          cents={netWorth}
-          animate
-          className="money-hero display-tight text-[46px] leading-none"
-        />
+          <Money cents={netWorth} animate className="money-hero display-tight text-[46px] leading-none" />
 
-        {delta !== null && changePercent !== null && (
-          <div className="flex items-center gap-1.5 text-[12.5px]">
-            {delta >= 0 ? (
-              <ArrowUpRight className="size-3.5 text-positive" strokeWidth={2.25} />
-            ) : (
-              <ArrowDownRight className="size-3.5 text-negative" strokeWidth={2.25} />
-            )}
-            <span
-              className={cn(
-                'tabular',
-                delta > 0 ? 'text-positive' : delta < 0 ? 'text-negative' : '',
+          {delta !== null && changePercent !== null && (
+            <div className="flex items-center gap-1.5 text-[12.5px]">
+              {delta >= 0 ? (
+                <ArrowUpRight className="size-3.5 text-positive" strokeWidth={2.25} />
+              ) : (
+                <ArrowDownRight className="size-3.5 text-negative" strokeWidth={2.25} />
               )}
-            >
-              {changePercent}
-            </span>
-          </div>
-        )}
+              <span className={cn('tabular', delta > 0 ? 'text-positive' : delta < 0 ? 'text-negative' : '')}>
+                {changePercent}
+              </span>
+            </div>
+          )}
 
-        {!hasHistory && (
-          <p className="max-w-[34ch] text-[12px] leading-relaxed text-subtle-foreground">
-            One month recorded so far. The trend line appears from the next snapshot.
-          </p>
-        )}
+          {!hasHistory && recorded <= 1 && (
+            <p className="max-w-[34ch] text-[12px] leading-relaxed text-subtle-foreground">
+              One month recorded so far. The trend line appears from the next snapshot.
+            </p>
+          )}
         </div>
 
         {/* Below `sm` there is no 70% to give the trend — it becomes a band
@@ -172,12 +172,7 @@ export function NetWorthHero({ month }: { month: string }) {
           away from the plane above. */}
       <div className="relative z-10 grid grid-cols-3 bg-background/70 shadow-[inset_0_1px_0_var(--bevel)]">
         <Stat label="Income" cents={summary.data?.monthIncomeCents ?? 0} tone="positive" />
-        <Stat
-          label="Expense"
-          cents={summary.data?.monthExpenseCents ?? 0}
-          tone="negative"
-          bordered
-        />
+        <Stat label="Expense" cents={summary.data?.monthExpenseCents ?? 0} tone="negative" bordered />
         <Stat label="Balance" cents={summary.data?.monthBalanceCents ?? 0} tone="auto" />
       </div>
     </section>

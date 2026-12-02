@@ -6,10 +6,16 @@ import { Panel, PanelLoading } from '@/components/charts/Panel'
 import { EmptyState } from '@/components/empty/EmptyState'
 import { ImportOrdersButton } from '@/features/investments/ImportOrdersButton'
 import { useContributions } from '@/features/investments/hooks'
-import { ANIMATION, categoryAxis, moneyAxis, tooltipRow, type Tokens } from '@/lib/charts'
-import { formatMonthLabel, formatMonthShort } from '@/lib/format'
-
-const MONTHS = 12
+import {
+  ANIMATION,
+  categoryAxis,
+  fillMonths,
+  monthAxisLabels,
+  moneyAxis,
+  tooltipRow,
+  type Tokens,
+} from '@/lib/charts'
+import { formatMonthLabel } from '@/lib/format'
 
 function dot(color: string) {
   return `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${color}"></span>`
@@ -20,15 +26,23 @@ function dot(color: string) {
  *  out of the portfolio (see `monthlyContributions` in `server/portfolio.ts`). */
 export function ContributionsChart() {
   const contributions = useContributions()
-  const data = useMemo(() => (contributions.data ?? []).slice(-MONTHS), [contributions.data])
+  // Every month from the first order on, gaps included, so the axis keeps
+  // time evenly and a new month never pushes the oldest off.
+  const data = useMemo(
+    () =>
+      fillMonths(contributions.data ?? [], (month) => ({
+        month,
+        boughtCents: 0,
+        soldCents: 0,
+        netCents: 0,
+      })),
+    [contributions.data],
+  )
 
   const build = useCallback(
     (tokens: Tokens, reducedMotion: boolean): EChartsOption => ({
       grid: { top: 12, right: 8, bottom: 22, left: 34 },
-      xAxis: categoryAxis(
-        tokens,
-        data.map((d) => formatMonthShort(d.month)),
-      ),
+      xAxis: categoryAxis(tokens, monthAxisLabels(data.map((d) => d.month))),
       yAxis: moneyAxis(tokens),
       tooltip: {
         trigger: 'axis',
@@ -49,7 +63,10 @@ export function ContributionsChart() {
           type: 'bar',
           name: 'Bought',
           data: data.map((d) => d.boughtCents),
-          itemStyle: { color: tokens['--positive'], borderRadius: [3, 3, 0, 0] },
+          itemStyle: {
+            color: tokens['--positive'],
+            borderRadius: [3, 3, 0, 0],
+          },
           barMaxWidth: 22,
           animationDuration: ANIMATION.duration,
           animationEasing: ANIMATION.easing,
@@ -59,7 +76,10 @@ export function ContributionsChart() {
           type: 'bar',
           name: 'Sold',
           data: data.map((d) => -d.soldCents),
-          itemStyle: { color: tokens['--negative'], borderRadius: [0, 0, 3, 3] },
+          itemStyle: {
+            color: tokens['--negative'],
+            borderRadius: [0, 0, 3, 3],
+          },
           barMaxWidth: 22,
           animationDuration: ANIMATION.duration,
           animationEasing: ANIMATION.easing,

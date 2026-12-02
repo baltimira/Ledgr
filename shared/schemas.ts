@@ -190,6 +190,11 @@ export const fundPatchSchema = z.object({
   shortName: z.string().trim().max(40).optional().nullable(),
 })
 
+/** Null unlinks. */
+export const investmentAccountInputSchema = z.object({
+  accountId: z.string().min(1).nullable(),
+})
+
 export type AccountInput = z.input<typeof accountInputSchema>
 export type CategoryInput = z.input<typeof categoryInputSchema>
 export type TransactionInput = z.infer<typeof transactionInputSchema>
@@ -202,3 +207,4 @@ export type BrokerOrderInput = z.infer<typeof brokerOrderInputSchema>
 export type ImportOrdersInput = z.infer<typeof importOrdersInputSchema>
 export type TargetsInput = z.infer<typeof targetsInputSchema>
 export type FundPatchInput = z.infer<typeof fundPatchSchema>
+export type InvestmentAccountInput = z.infer<typeof investmentAccountInputSchema>

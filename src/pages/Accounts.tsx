@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'motion/react'
-import { Archive, ArchiveRestore, Pencil, Plus, Wallet } from 'lucide-react'
+import { Archive, ArchiveRestore, Pencil, Plus, TrendingUp, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { EmptyState } from '@/components/empty/EmptyState'
@@ -165,7 +165,7 @@ export default function Accounts() {
         open={archiving !== null}
         onOpenChange={(next) => !next && setArchiving(null)}
         title={`Archive ${archiving?.name ?? 'this account'}?`}
-        description="It leaves every picker and stops counting toward net worth, but its transactions and transfers stay exactly as they are and keep naming it in past months. Any recurring rules posting to it are paused. You can restore it later."
+        description={`It leaves every picker and stops counting toward net worth, but its transactions and transfers stay exactly as they are and keep naming it in past months. Any recurring rules posting to it are paused.${archiving?.isInvestmentAccount === 1 ? ' It also stops being the investments cash account, so your funds leave net worth until you link another account.' : ''} You can restore it later.`}
         confirmLabel="Archive"
         onConfirm={() => {
           if (archiving) remove.mutate(archiving.id)
@@ -209,8 +209,14 @@ function AccountCard({
           />
         </span>
 
-        <span className="min-w-0 flex-1 pt-1 text-[13.5px] leading-tight font-medium">
+        <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5 pt-1 text-[13.5px] leading-tight font-medium">
           <span className="line-clamp-2">{account.name}</span>
+          {account.isInvestmentAccount === 1 && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-border px-1.5 py-px font-mono text-[10px] tracking-[0.1em] text-muted-foreground uppercase">
+              <TrendingUp className="size-3 text-accent-ink" strokeWidth={2} />
+              Investments
+            </span>
+          )}
         </span>
 
         <span className="flex shrink-0 gap-1">

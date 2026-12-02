@@ -7,6 +7,7 @@ import { ContributionsChart } from '@/features/investments/ContributionsChart'
 import { FundChart } from '@/features/investments/FundChart'
 import { OrdersTable } from '@/features/investments/OrdersTable'
 import { ImportOrdersButton } from '@/features/investments/ImportOrdersButton'
+import { LinkedAccountButton } from '@/features/investments/LinkedAccountButton'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { stagger } from '@/lib/motion'
 
@@ -14,6 +15,7 @@ export default function Investments() {
   return (
     <motion.div variants={stagger()} initial="hidden" animate="visible" className="flex flex-col gap-4">
       <PageHeader title="Investments">
+        <LinkedAccountButton />
         <ImportOrdersButton variant="outline" />
       </PageHeader>
 
