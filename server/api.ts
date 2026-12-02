@@ -288,6 +288,10 @@ export function createApi() {
     return c.json(await getTransactionRow(db, id), 201)
   })
 
+  api.get('/transactions/:id', async (c) =>
+    c.json(found(await getTransactionRow(c.env.DB, c.req.param('id')), 'Transaction')),
+  )
+
   api.patch('/transactions/:id', async (c) => {
     const db = c.env.DB
     const id = c.req.param('id')
@@ -338,12 +342,18 @@ export function createApi() {
   api.patch('/transfers/:id', async (c) => {
     const db = c.env.DB
     const id = c.req.param('id')
-    found(await db.prepare('SELECT id FROM transfers WHERE id = ?').bind(id).first(), 'Transfer')
+    const existing = found(
+      await db
+        .prepare('SELECT fromAccountId, toAccountId FROM transfers WHERE id = ?')
+        .bind(id)
+        .first<{ fromAccountId: string; toAccountId: string }>(),
+      'Transfer',
+    )
     const input = await body(c, transferInputBaseSchema.partial())
-    if (input.fromAccountId !== undefined && input.toAccountId !== undefined) {
-      if (input.fromAccountId === input.toAccountId) {
-        throw new HttpError(400, 'Pick two different accounts')
-      }
+    // Checked against the stored side too: an edit that changes only one
+    // account could otherwise point it at the other.
+    if ((input.fromAccountId ?? existing.fromAccountId) === (input.toAccountId ?? existing.toAccountId)) {
+      throw new HttpError(400, 'Pick two different accounts')
     }
     const { sql, values } = setClause(input)
     if (values.length) {

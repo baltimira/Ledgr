@@ -97,4 +97,104 @@ describe('the MCP server', () => {
     const { status } = await rpc('tools/list', undefined, { headers: { origin: 'https://evil.example' } })
     expect(status).toBe(403)
   })
+
+  it('covers every write the app makes', async () => {
+    const names = (await rpc('tools/list')).body.result.tools.map((t: { name: string }) => t.name)
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'update_transaction', 'search_transfers', 'update_transfer', 'delete_transfer',
+        'create_account', 'update_account', 'archive_account', 'restore_account',
+        'create_category', 'update_category', 'archive_category', 'restore_category',
+        'set_budget', 'remove_budget', 'list_recurring', 'create_recurring', 'update_recurring',
+        'delete_recurring', 'list_funds', 'list_investment_orders', 'add_investment_orders',
+        'set_investment_targets', 'rename_fund', 'set_investment_cash_account', 'refresh_fund_prices',
+        'monthly_totals', 'category_totals', 'net_worth_history',
+      ]),
+    )
+  })
+
+  it('manages accounts, and reconciles a balance through the opening balance', async () => {
+    expect((await call('create_account', { name: 'Revolut', icon: 'credit-card', openingBalance: 50 })).isError).toBeUndefined()
+    await call('add_transaction', { kind: 'expense', amount: 20, account: 'Revolut' })
+    const updated = await call('update_account', { account: 'revolut', name: 'Revolut EUR', balance: 100 })
+    expect(updated.structuredContent).toEqual({ name: 'Revolut EUR', balance: 100, openingBalance: 120 })
+
+    expect((await call('create_account', { name: 'X', icon: 'not-an-icon' })).isError).toBe(true)
+
+    await call('archive_account', { account: 'Revolut EUR' })
+    const live = (await call('list_accounts')).structuredContent.items.map((a: { name: string }) => a.name)
+    expect(live).not.toContain('Revolut EUR')
+    await call('restore_account', { account: 'Revolut EUR' })
+    const back = (await call('list_accounts')).structuredContent.items.map((a: { name: string }) => a.name)
+    expect(back).toContain('Revolut EUR')
+  })
+
+  it('manages categories and budgets', async () => {
+    await call('create_category', { kind: 'expense', name: 'Rent', icon: 'house' })
+    await call('update_category', { category: 'rent', name: 'Housing' })
+    await call('set_budget', { category: 'Housing', amount: 900 })
+    await call('add_transaction', { kind: 'expense', amount: 850, account: 'BBVA', category: 'Housing', date: '2026-11-01' })
+    const status = await call('budget_status', { month: '2026-11' })
+    expect(status.structuredContent.items).toEqual([{ category: 'Housing', budget: 900, spent: 850, left: 50 }])
+    await call('remove_budget', { category: 'Housing' })
+    expect((await call('budget_status', { month: '2026-11' })).structuredContent.items).toEqual([])
+
+    await call('archive_category', { category: 'Housing' })
+    const result = await call('add_transaction', { kind: 'expense', amount: 1, account: 'BBVA', category: 'Housing' })
+    expect(result.isError).toBe(true)
+    await call('restore_category', { category: 'Housing' })
+  })
+
+  it('edits an expense without changing its kind, and clears its category', async () => {
+    const added = await call('add_transaction', { kind: 'expense', amount: 5, account: 'BBVA', category: 'Groceries' })
+    const edited = await call('update_transaction', { id: added.structuredContent.id, amount: 7.5, category: '', name: 'Bakery' })
+    expect(edited.structuredContent).toMatchObject({ amount: 7.5, category: null, name: 'Bakery' })
+    const wrongKind = await call('update_transaction', { id: added.structuredContent.id, category: 'Salary' })
+    expect(wrongKind.isError).toBe(true)
+  })
+
+  it('edits and deletes transfers, and refuses one account on both sides', async () => {
+    const added = await call('add_transfer', { amount: 10, from: 'BBVA', to: 'Savings', date: '2026-11-04' })
+    const id = added.structuredContent.id
+    expect((await call('update_transfer', { id, to: 'BBVA' })).isError).toBe(true)
+    expect((await call('update_transfer', { id, amount: 15, note: 'rainy day' })).structuredContent).toMatchObject({
+      amount: 15,
+      note: 'rainy day',
+    })
+    expect((await call('search_transfers', { month: '2026-11' })).structuredContent.total).toBe(1)
+    await call('delete_transfer', { id })
+    expect((await call('search_transfers', { month: '2026-11' })).structuredContent.total).toBe(0)
+  })
+
+  it('creates, pauses and deletes a recurring series', async () => {
+    const created = await call('create_recurring', {
+      kind: 'income', amount: 2000, account: 'BBVA', category: 'Salary', name: 'Payroll',
+      frequency: 'monthly', startDate: '2099-01-28',
+    })
+    expect(created.structuredContent.nextOn).toBe('2099-01-28')
+    const id = created.structuredContent.id
+    expect((await call('update_recurring', { id, active: false })).structuredContent.active).toBe(false)
+    await call('delete_recurring', { id })
+    expect((await call('list_recurring')).structuredContent.items).toEqual([])
+  })
+
+  it('adds investment orders from exact decimals, once', async () => {
+    await db.batch([db.prepare('DELETE FROM fundPrices'), db.prepare('DELETE FROM investmentOrders'), db.prepare('DELETE FROM funds')])
+    const order = {
+      operationId: '202611020092827', isin: 'IE00B03HCZ61', fundName: 'Vanguard Global Stock Index',
+      kind: 'buy', tradedOn: '2026-11-02', shares: '1.23456789', price: '48.123456', amount: '59.41',
+    }
+    const first = await call('add_investment_orders', { orders: [order] })
+    expect(first.structuredContent).toEqual({ inserted: 1, skipped: 0, newFunds: 1 })
+    const again = await call('add_investment_orders', { orders: [order] })
+    expect(again.structuredContent).toMatchObject({ inserted: 0, skipped: 1 })
+    const row = await db.prepare('SELECT shareUnits, navMicros, amountCents FROM investmentOrders').first()
+    expect(row).toEqual({ shareUnits: 123456789, navMicros: 48123456, amountCents: 5941 })
+
+    await call('rename_fund', { fund: 'IE00B03HCZ61', shortName: 'Global' })
+    const targets = await call('set_investment_targets', { targets: [{ fund: 'global', percent: 60 }] })
+    expect(targets.structuredContent.items).toEqual([{ fund: 'Global', targetPercent: 60 }])
+    expect((await call('set_investment_targets', { targets: [{ fund: 'global', percent: 120 }] })).isError).toBe(true)
+  })
 })
+

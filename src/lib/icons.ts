@@ -48,6 +48,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react'
+import { ICON_NAMES, type IconName } from '@shared/icons.ts'
 
 /*
  * A curated registry rather than lucide's full export map: importing all 6000+
@@ -101,11 +102,9 @@ export const ICONS = {
   leaf: Leaf,
   sparkles: Sparkles,
   wrench: Wrench,
-} satisfies Record<string, LucideIcon>
+} satisfies Record<IconName, LucideIcon>
 
-export type IconName = keyof typeof ICONS
-
-export const ICON_NAMES = Object.keys(ICONS) as IconName[]
+export { ICON_NAMES, type IconName }
 
 export function resolveIcon(name: string | null | undefined): LucideIcon {
   if (!name) return CircleHelp

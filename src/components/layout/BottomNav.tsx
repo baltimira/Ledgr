@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { NavLink } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { Menu, Moon, Plus, Sun, X } from 'lucide-react'
 import { BAR_ITEMS, MORE_GROUPS } from '@/components/layout/nav'
 import { useQuickActions } from '@/features/quick-actions/QuickActions'
 import { useTheme } from '@/lib/theme'
+import { useBackToClose } from '@/hooks/useBackToClose'
 import { DURATION, EASE } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
@@ -22,26 +23,9 @@ export function BottomNav() {
   const { openTransaction } = useQuickActions()
   const { theme, toggle } = useTheme()
 
-  /*
-   * The sheet owns a history entry while it is open, so the phone's own back
-   * gesture closes it instead of navigating the page underneath. Closing from
-   * inside pops that entry; following a link replaces it.
-   */
-  const openMore = () => {
-    window.history.pushState({ ...window.history.state, ledgrSheet: true }, '')
-    setMoreOpen(true)
-  }
-  const closeMore = useCallback(() => {
-    if (window.history.state?.ledgrSheet) window.history.back()
-    else setMoreOpen(false)
-  }, [])
-
-  useEffect(() => {
-    if (!moreOpen) return
-    const onPop = () => setMoreOpen(false)
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [moreOpen])
+  useBackToClose(moreOpen, () => setMoreOpen(false))
+  const openMore = () => setMoreOpen(true)
+  const closeMore = () => setMoreOpen(false)
 
   return (
     <>
@@ -87,7 +71,6 @@ export function BottomNav() {
                   <X className="size-5" strokeWidth={2} />
                 </button>
               </div>
-
 
               <nav className="flex flex-col px-2 pb-2">
                 {MORE_GROUPS.map((group, index) => (

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, format, parseISO } from 'date-fns'
 import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, CircleOff, X } from 'lucide-react'
@@ -76,14 +76,28 @@ export function EntrySteps(props: EntryStepsProps) {
   const [direction, setDirection] = useState(1)
   const reducedMotion = usePrefersReducedMotion()
 
+  /*
+   * The summary opens with the keyboard up on the name, for a new entry. iOS
+   * only raises the keyboard for a focus() made inside the tap itself, and the
+   * name field does not exist yet at that moment, so the tap focuses this
+   * stand-in and the field takes the focus over as it mounts. A focus handed
+   * from one input to another keeps the keyboard open.
+   */
+  const keyboardProxy = useRef<HTMLInputElement>(null)
+  const [focusName, setFocusName] = useState(false)
+
   const go = (next: Step) => {
     setDirection(order.indexOf(next) >= order.indexOf(step) ? 1 : -1)
     setStep(next)
   }
   const advance = () => {
-    if (returnToDetails) return go('details')
-    const next = order[order.indexOf(step) + 1]
-    if (next) go(next)
+    const next = returnToDetails ? 'details' : order[order.indexOf(step) + 1]
+    if (!next) return
+    if (next === 'details' && !editing && !isTransfer && !props.name) {
+      keyboardProxy.current?.focus()
+      setFocusName(true)
+    }
+    go(next)
   }
   const back = () => {
     if (returnToDetails && step !== 'details') return go('details')
@@ -110,7 +124,7 @@ export function EntrySteps(props: EntryStepsProps) {
   const toAccount = accounts.find((row) => row.id === props.toAccountId)
 
   return (
-    <form onSubmit={props.onSubmit} className="flex min-h-0 flex-1 flex-col">
+    <form onSubmit={props.onSubmit} className="flex min-h-0 flex-auto flex-col">
       <header className="flex h-11 shrink-0 items-center gap-1">
         <Button
           type="button"
@@ -129,11 +143,17 @@ export function EntrySteps(props: EntryStepsProps) {
           </Button>
         </DialogClose>
       </header>
+      <input
+        ref={keyboardProxy}
+        aria-hidden
+        tabIndex={-1}
+        className="pointer-events-none fixed top-0 left-0 size-px text-[16px] opacity-0"
+      />
       <DialogDescription className="sr-only">
         Enter an amount, then choose where it goes, one step at a time.
       </DialogDescription>
 
-      <div className="relative min-h-0 flex-1 overflow-x-hidden">
+      <div className="relative flex min-h-0 flex-auto flex-col overflow-x-hidden">
         <AnimatePresence mode="popLayout" initial={false} custom={direction}>
           <motion.div
             key={step}
@@ -142,7 +162,7 @@ export function EntrySteps(props: EntryStepsProps) {
             animate={{ opacity: 1, x: 0 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: direction * -40 }}
             transition={{ duration: DURATION.fast, ease: EASE.out }}
-            className="flex h-full flex-col overflow-y-auto pt-2"
+            className="flex min-h-0 flex-auto flex-col overflow-y-auto pt-2"
           >
             {step === 'amount' && (
               <div className="flex flex-1 flex-col gap-4">
@@ -265,6 +285,16 @@ export function EntrySteps(props: EntryStepsProps) {
                       onChange={(event) => props.setName(event.target.value)}
                       aria-label="Name"
                       placeholder="Name (optional)"
+                      autoFocus={focusName}
+                      enterKeyHint="done"
+                      onKeyDown={(event) => {
+                        // Return puts the keyboard away so the summary can be
+                        // checked; saving stays a deliberate tap.
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          event.currentTarget.blur()
+                        }
+                      }}
                       className="h-12 flex-1 text-[16px]"
                     />
                   </div>

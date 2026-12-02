@@ -85,10 +85,13 @@ screenshot above was taken from.
 
 ## Use it from Claude (MCP)
 
-The API serves an MCP server at `/mcp`: list accounts and categories, add
-expenses, income and transfers, search and delete entries, and read month
-summaries, budgets and the portfolio. Amounts are euros and accounts and
-categories are referred to by name. It uses the same access key as the app.
+The API serves an MCP server at `/mcp` that can do what the app can:
+add, edit, search and delete expenses, income and transfers; create, edit,
+archive and restore accounts and categories; set budgets; manage recurring
+series; add investment orders, set targets and link the cash account; and
+read month summaries, budgets, net worth and the portfolio. Amounts are
+euros, and accounts, categories and funds are referred to by name. It uses
+the same access key as the app.
 
 - Deployed: `https://<your-worker>.workers.dev/mcp` with your `API_TOKEN`.
 - Local: `http://localhost:8787/mcp` while `npm run dev` runs, no key needed.

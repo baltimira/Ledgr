@@ -18,6 +18,7 @@ import { AmountPad } from '@/components/brand/AmountPad'
 import { DatePicker } from '@/components/brand/DatePicker'
 import { IconPicker } from '@/components/IconPicker'
 import { useIsPhone } from '@/hooks/useIsPhone'
+import { useBackToClose } from '@/hooks/useBackToClose'
 import { EntrySteps } from './EntrySteps'
 import { useAccounts } from '@/features/accounts/hooks'
 import { useCategories } from '@/features/categories/hooks'
@@ -101,6 +102,7 @@ export function EntryDialog({
 
   const editing = Boolean(held)
   const phone = useIsPhone()
+  useBackToClose(open && phone, onClose)
   // Restarts the phone flow at its first step each time the dialog opens.
   const [session, setSession] = useState(0)
   const [mode, setMode] = useState<EntryMode>(initialMode)
@@ -252,7 +254,7 @@ export function EntryDialog({
     return (
       <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
         <DialogContent
-          className="top-auto bottom-0 left-0 flex h-[94dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-t-3xl rounded-b-none px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          className="top-auto bottom-0 left-0 flex max-h-[92dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-t-3xl rounded-b-none px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
           showCloseButton={false}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
