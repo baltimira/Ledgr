@@ -64,12 +64,7 @@ export function AccessGate() {
         className="flex w-full max-w-[360px] flex-col gap-5 rounded-2xl border border-border bg-card p-6"
       >
         <GridMark size={28} />
-        <div className="flex flex-col gap-1.5">
-          <h1 className="heading-tight text-[22px]">Enter your access key</h1>
-          <p className="text-[13.5px] leading-relaxed text-muted-foreground">
-            This server only answers requests that carry its key. You enter it once on each device.
-          </p>
-        </div>
+        <h1 className="heading-tight text-[22px]">Enter your access key</h1>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="access-key">Access key</Label>
           <Input
