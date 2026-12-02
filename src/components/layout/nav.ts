@@ -46,10 +46,10 @@ export const NAV_GROUPS: NavItem[][] = [
 
 /* The four the thumb gets, in bar order. Add sits between the second and third
    as a button rather than a route, so the bar reads Dashboard · Transactions ·
-   [+] · Budgets · More. Everything else is a tap further away, in the More
-   sheet — a phone is for entering an expense and checking it landed, not for
-   managing categories. */
-export const BOTTOM_TABS = ['/', '/transactions', '/budgets'] as const
+   [+] · Investments · More. Everything else is a tap further away, in the More
+   sheet. Investments took Budgets' slot because it is checked far more often
+   on the phone. */
+export const BOTTOM_TABS = ['/', '/transactions', '/investments'] as const
 
 const inBar = new Set<string>(BOTTOM_TABS)
 

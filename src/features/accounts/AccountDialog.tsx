@@ -101,7 +101,6 @@ export function AccountDialog({
             <Input
               id="account-name"
               autoFocus
-              placeholder="Current account"
               value={name}
               onChange={(event) => setName(event.target.value)}
             />

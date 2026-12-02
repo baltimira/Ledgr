@@ -9,7 +9,7 @@
     "dev:web": "vite",
     "build": "tsc -b && vite build",
     "deploy:api": "wrangler deploy",
-    "deploy:web": "npm run build && wrangler pages deploy dist --project-name=ledgr",
+    "deploy:web": "npm run build && wrangler pages deploy dist --project-name=ledgr --branch=main",
     "lint": "oxlint",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",

@@ -83,6 +83,40 @@ transactions, budgets, recurring rules and a synthetic 5-fund investment
 portfolio with 14 months of price history. That dataset is what every
 screenshot above was taken from.
 
+## Use it from Claude (MCP)
+
+The API serves an MCP server at `/mcp`: list accounts and categories, add
+expenses, income and transfers, search and delete entries, and read month
+summaries, budgets and the portfolio. Amounts are euros and accounts and
+categories are referred to by name. It uses the same access key as the app.
+
+- Deployed: `https://<your-worker>.workers.dev/mcp` with your `API_TOKEN`.
+- Local: `http://localhost:8787/mcp` while `npm run dev` runs, no key needed.
+
+**Claude Code**
+
+```
+claude mcp add --transport http --scope user ledgr https://<your-worker>.workers.dev/mcp \
+  --header "Authorization: Bearer <API_TOKEN>"
+```
+
+**Claude Desktop** — Settings → Developer → Edit Config, then restart it:
+
+```json
+{
+  "mcpServers": {
+    "ledgr": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://<your-worker>.workers.dev/mcp", "--header", "Authorization:${LEDGR_AUTH}"],
+      "env": { "LEDGR_AUTH": "Bearer <API_TOKEN>" }
+    }
+  }
+}
+```
+
+claude.ai and the Claude mobile app connect custom servers through OAuth,
+which this server does not offer yet.
+
 ## Deploy to your own Cloudflare account
 
 Everything below is free tier. You need a Cloudflare account and `wrangler`
@@ -92,14 +126,18 @@ logged in (`npx wrangler login`).
    paste the `database_id` it prints into `wrangler.toml`, replacing the
    placeholder.
 2. **Apply the schema**: `npm run db:migrate:remote`.
-3. **Deploy the API**: `npm run deploy:api`. Note the `*.workers.dev` URL it
+3. **Set an access key**: `openssl rand -base64 32 | npx wrangler secret put API_TOKEN`
+   — or run `npx wrangler secret put API_TOKEN` and paste any long random string.
+   Keep a copy: the app asks for it once on each device. Without it the API
+   refuses every request.
+4. **Deploy the API**: `npm run deploy:api`. Note the `*.workers.dev` URL it
    prints.
-4. **Point the frontend at it**: put that URL in `.env.production.local`
+5. **Point the frontend at it**: put that URL in `.env.production.local`
    (a new file, gitignored) as `VITE_API_URL=...` — Vite prefers `.local`
    over the committed placeholder in `.env.production` automatically.
-5. **Deploy the frontend**: `npm run deploy:web`. The first run creates a
+6. **Deploy the frontend**: `npm run deploy:web`. The first run creates a
    Cloudflare Pages project named `ledgr` and prints its `*.pages.dev` URL.
-6. **Close the loop**: put that Pages URL in `PAGES_ORIGIN` in your local
+7. **Close the loop**: put that Pages URL in `PAGES_ORIGIN` in your local
    `wrangler.toml`, then run `npm run deploy:api` again. This is what the
    Worker checks incoming requests against (`server/index.ts`), so skipping
    it leaves the frontend loading but every API call rejected by CORS.

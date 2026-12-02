@@ -105,7 +105,6 @@ export function CategoryDialog({
             <Input
               id="category-name"
               autoFocus
-              placeholder={kind === 'expense' ? 'Groceries' : 'Salary'}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />

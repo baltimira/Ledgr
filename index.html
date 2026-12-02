@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- `viewport-fit=cover` is what makes env(safe-area-inset-*) return a real
-         value; without it the bottom bar sits under the home indicator. -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+         value; without it the bottom bar sits under the home indicator.
+         `maximum-scale=1` stops iOS zooming into 14px inputs on focus; iOS
+         still allows pinch zoom. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#080A09" />

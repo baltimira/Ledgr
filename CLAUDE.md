@@ -38,7 +38,7 @@ runs anything production doesn't.
 Single-user personal expense tracker. Web app now, PWA for mobile later.
 
 - **Phase 1 is desktop-only.** Build PWA infrastructure now (manifest, service worker registration, installability) but no mobile-specific layouts or input flows.
-- **No authentication, no RLS in the app itself.** Still single-user by design — don't add a login screen or per-row ownership. Now that the app is deployed on Pages/Workers rather than run locally, the gate is **Cloudflare Access** (a dashboard policy in front of the Pages domain and the Worker route, free tier), not application code. Schema comments should still flag the no-RLS assumption for anyone who does turn this multi-user later.
+- **No user accounts, no RLS.** Still single-user by design — don't add sign-up, users or per-row ownership. The deployed API is gated by **one access key**: the Worker secret `API_TOKEN` (`wrangler secret put API_TOKEN`), sent as `Authorization: Bearer …` on every `/api/*` call except `/api/health` (`server/index.ts`). The app asks for it once per device (`<AccessGate>`, stored in `localStorage`). A deployed Worker without `API_TOKEN` refuses every request; `wrangler dev` on localhost stays open. Cloudflare Access was the earlier plan, but Pages and the Worker are different sites and Safari blocks its cookie across them. Schema comments should still flag the no-RLS assumption for anyone who does turn this multi-user later.
 - **Single currency: EUR (€).** No conversion logic. (The brand guidelines mockup shows `$` — ignore that; it predates the currency decision.)
 - Top priority is that it feels smooth, polished and snappy. Revolut and similar fintech apps are the reference for visual language and interaction patterns.
 
@@ -210,4 +210,9 @@ the one the record already holds. Otherwise the pick silently disappears from it
 
 Mobile-optimized UI and quick-input flows. The **Goals**, **AI agent**, **Integrations** and
 **Reports** routes exist as placeholder tabs so the nav is complete, but none is built, Goals
-has no data model at all, and the MCP server is unwritten. Don't build toward them speculatively.
+has no data model at all. Don't build toward them speculatively.
+
+The **MCP server** is built: `server/mcp.ts`, served at `/mcp` on the Worker behind the same
+`API_TOKEN`. Stateless Streamable HTTP, JSON responses only, no SDK. Its tools call the app's own
+API in-process rather than the queries, so the API's validation stays the only copy of the rules:
+add a tool there, not a parallel write path.

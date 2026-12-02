@@ -381,7 +381,6 @@ export function EntryDialog({
                   <Label htmlFor="entry-name">Name</Label>
                   <Input
                     id="entry-name"
-                    placeholder={mode === 'expense' ? 'Mercadona' : 'Salary'}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                   />

@@ -1,3 +1,4 @@
+import { announceLocked, getAccessKey } from '@/lib/accessKey'
 import type {
   AccountBalance,
   BudgetStatus,
@@ -51,12 +52,21 @@ export class ApiError extends Error {
  */
 const API_BASE = import.meta.env.VITE_API_URL ?? ''
 
+export function apiUrl(path: string): string {
+  return `${API_BASE}/api${path}`
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}/api${path}`, {
-    headers: init?.body ? { 'content-type': 'application/json' } : undefined,
+  const key = getAccessKey()
+  const response = await fetch(apiUrl(path), {
     ...init,
+    headers: {
+      ...(init?.body ? { 'content-type': 'application/json' } : {}),
+      ...(key ? { authorization: `Bearer ${key}` } : {}),
+    },
   })
 
+  if (response.status === 401) announceLocked()
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as { error?: string } | null
     throw new ApiError(payload?.error ?? response.statusText, response.status)

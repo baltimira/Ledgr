@@ -9,11 +9,30 @@ import '@fontsource/dm-mono/400.css'
 import '@fontsource/dm-mono/500.css'
 import './styles/globals.css'
 
+import { registerSW } from 'virtual:pwa-register'
 import App from './App'
 import { ThemeProvider } from './lib/theme'
 import { queryClient } from './lib/queryClient'
 import { TooltipProvider } from './components/ui/tooltip'
 import { Toaster } from './components/Toaster'
+import { AccessGate } from './features/access/AccessGate'
+
+/*
+ * The installed app serves itself from its offline cache, so without this a
+ * deploy only reaches it after the app is fully closed and reopened. In
+ * autoUpdate mode registerSW reloads into a new version as soon as it is
+ * installed; checking on every return to the foreground means a phone that
+ * stays open in the background picks deploys up too.
+ */
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, registration) {
+    if (!registration) return
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void registration.update()
+    })
+  },
+})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -27,6 +46,7 @@ createRoot(document.getElementById('root')!).render(
               <App />
             </BrowserRouter>
             <Toaster />
+            <AccessGate />
           </TooltipProvider>
         </MotionConfig>
       </QueryClientProvider>

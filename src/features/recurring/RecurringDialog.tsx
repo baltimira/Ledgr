@@ -216,7 +216,6 @@ export function RecurringDialog({
               <Label htmlFor="rule-name">Name</Label>
               <Input
                 id="rule-name"
-                placeholder={kind === 'expense' ? 'Rent' : 'Salary'}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
