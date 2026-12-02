@@ -2,20 +2,27 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addMonths, format, parseISO } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { currentMonth, formatMonthLong } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 interface MonthPickerProps {
   month: string
   onChange: (month: string) => void
+  className?: string
 }
 
-export function MonthPicker({ month, onChange }: MonthPickerProps) {
+export function MonthPicker({ month, onChange, className }: MonthPickerProps) {
   const shift = (delta: number) =>
     onChange(format(addMonths(parseISO(`${month}-01`), delta), 'yyyy-MM'))
 
   const isCurrent = month === currentMonth()
 
   return (
-    <div className="flex items-center gap-1 rounded-lg border border-border bg-surface p-0.5">
+    <div
+      className={cn(
+        'flex items-center justify-between gap-1 rounded-lg border border-border bg-surface p-0.5',
+        className,
+      )}
+    >
       <Button variant="ghost" size="icon" className="size-7" onClick={() => shift(-1)}>
         <ChevronLeft className="size-4" />
         <span className="sr-only">Previous month</span>

@@ -16,10 +16,11 @@ export default function Dashboard() {
 
   return (
     <motion.div variants={stagger()} initial="hidden" animate="visible" className="flex flex-col gap-4">
-      <div className="flex items-center justify-end gap-3">
-        {/* How far back the time charts reach; the month picker sets where they end. */}
-        <Tabs value={range} onValueChange={(v) => setRange(v as DashboardRange)}>
-          <TabsList aria-label="Chart range">
+      {/* How far back the time charts reach; the month picker sets where they end.
+          One row is wider than a phone, so there they stack, each full width. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+        <Tabs value={range} onValueChange={(v) => setRange(v as DashboardRange)} className="w-full sm:w-auto">
+          <TabsList aria-label="Chart range" className="w-full sm:w-fit">
             {DASHBOARD_RANGES.map((r) => (
               <TabsTrigger key={r} value={r} className="px-3 font-mono text-[11.5px]">
                 {r}
@@ -27,7 +28,7 @@ export default function Dashboard() {
             ))}
           </TabsList>
         </Tabs>
-        <MonthPicker month={month} onChange={setMonth} />
+        <MonthPicker month={month} onChange={setMonth} className="order-first sm:order-none" />
       </div>
 
       <NetWorthHero month={month} range={range} />
