@@ -152,6 +152,28 @@ export const transferQuerySchema = z.object({
 
 /** One row of MyInvestor's order-history export, already mapped from its
  *  Spanish operation names to `OrderKind` — see `shared/brokerOrders.ts`. */
+const ledgerRange = {
+  month: monthSchema.optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+}
+
+export const statementQuerySchema = z.object(ledgerRange)
+
+export const balancesQuerySchema = z.object({ date: isoDate })
+
+export const TOTAL_GROUPS = ['none', 'category', 'name', 'account', 'month'] as const
+export type TotalGroup = (typeof TOTAL_GROUPS)[number]
+
+export const totalsQuerySchema = z.object({
+  ...ledgerRange,
+  kind: z.enum(CATEGORY_KINDS).optional(),
+  accountId: z.string().optional(),
+  categoryId: z.string().optional(),
+  search: z.string().trim().max(120).optional(),
+  groupBy: z.enum(TOTAL_GROUPS).default('none'),
+})
+
 export const brokerOrderInputSchema = z.object({
   brokerOperationId: z.string().min(1).max(60),
   isin: z.string().regex(/^[A-Z0-9]{12}$/, 'Expected a 12-character ISIN'),

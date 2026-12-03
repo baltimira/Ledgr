@@ -19,6 +19,9 @@ import {
   transferQuerySchema,
   type CategoryKind,
   type Frequency,
+  statementQuerySchema,
+  balancesQuerySchema,
+  totalsQuerySchema,
 } from '../shared/schemas.ts'
 import { occurrenceDate } from '../shared/recurrence.ts'
 import { newId, nowIso, today, type DB } from './db.ts'
@@ -33,6 +36,7 @@ import {
   netContributedCents,
 } from './portfolio.ts'
 import { syncFundPrices } from './prices.ts'
+import { accountStatement, balancesOn, rangeOf, transactionTotals } from './ledger.ts'
 import {
   budgetStatus,
   dashboardSummary,
@@ -179,6 +183,13 @@ export function createApi() {
       db.prepare('UPDATE recurringRules SET isActive = 0 WHERE accountId = ?').bind(id),
     ])
     return c.json({ ok: true })
+  })
+
+  // Every movement on one account with a running balance, for reconciling
+  // it against a bank statement.
+  api.get('/accounts/:id/statement', async (c) => {
+    const range = rangeOf(query(c, statementQuerySchema))
+    return c.json(found(await accountStatement(c.env.DB, c.req.param('id'), range), 'Account'))
   })
 
   api.post('/accounts/:id/restore', async (c) => {
@@ -748,6 +759,15 @@ export function createApi() {
   api.get('/analytics/by-category', async (c) => {
     const kind = c.req.query('kind') === 'income' ? 'income' : 'expense'
     return c.json(await totalsByCategory(c.env.DB, requireMonth(c), kind))
+  })
+
+  api.get('/analytics/balances', async (c) =>
+    c.json(await balancesOn(c.env.DB, query(c, balancesQuerySchema).date)),
+  )
+
+  api.get('/analytics/totals', async (c) => {
+    const { groupBy, ...filter } = query(c, totalsQuerySchema)
+    return c.json(await transactionTotals(c.env.DB, filter, groupBy))
   })
 
   api.get('/analytics/budget-status', async (c) => c.json(await budgetStatus(c.env.DB, requireMonth(c))))

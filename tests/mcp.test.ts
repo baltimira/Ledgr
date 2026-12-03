@@ -196,5 +196,80 @@ describe('the MCP server', () => {
     expect(targets.structuredContent.items).toEqual([{ fund: 'Global', targetPercent: 60 }])
     expect((await call('set_investment_targets', { targets: [{ fund: 'global', percent: 120 }] })).isError).toBe(true)
   })
+
+  describe('ledger reads', () => {
+    beforeEach(async () => {
+      await db.batch([db.prepare('DELETE FROM fundPrices'), db.prepare('DELETE FROM investmentOrders'), db.prepare('DELETE FROM funds')])
+      await call('add_transaction', { kind: 'income', amount: 2000, account: 'BBVA', category: 'Salary', date: '2026-10-28' })
+      await call('add_transaction', { kind: 'expense', amount: 40.5, account: 'BBVA', category: 'Groceries', name: 'Mercadona', date: '2026-11-03' })
+      await call('add_transaction', { kind: 'expense', amount: 9.5, account: 'BBVA', name: 'Mercadona', date: '2026-11-10' })
+      await call('add_transfer', { amount: 300, from: 'BBVA', to: 'Savings', date: '2026-11-05' })
+      await call('add_transfer', { amount: 50, from: 'Savings', to: 'BBVA', date: '2026-11-20' })
+    })
+
+    it('a statement walks from the opening balance to the balance the app shows', async () => {
+      const all = (await call('account_statement', { account: 'BBVA' })).structuredContent
+      const shown = (await call('list_accounts')).structuredContent.items.find((a: { name: string }) => a.name === 'BBVA')
+      expect(all.openingBalance).toBe(1000)
+      expect(all.closingBalance).toBe(shown.balance)
+      expect(all.closingBalance).toBe(1000 + 2000 - 40.5 - 9.5 - 300 + 50)
+      expect(all.movements.map((m: { type: string }) => m.type)).toEqual([
+        'income', 'expense', 'transferOut', 'expense', 'transferIn',
+      ])
+      expect(all.movements[2]).toMatchObject({ amount: -300, counterparty: 'Savings', balanceAfter: 2659.5 })
+
+      const november = (await call('account_statement', { account: 'bbva', month: '2026-11' })).structuredContent
+      expect(november.openingBalance).toBe(3000)
+      expect(november.totalIn).toBe(50)
+      expect(november.totalOut).toBe(350)
+      expect(november.closingBalance).toBe(all.closingBalance)
+    })
+
+    it('includes fund buys and sells on the linked investment account', async () => {
+      await call('add_investment_orders', {
+        orders: [
+          { operationId: 'op1', isin: 'IE00B03HCZ61', fundName: 'Global', kind: 'buy', tradedOn: '2026-11-12', shares: '2', price: '50', amount: '100' },
+          { operationId: 'op2', isin: 'IE00B03HCZ61', fundName: 'Global', kind: 'transferIn', tradedOn: '2026-11-13', shares: '1', price: '50', amount: '50' },
+        ],
+      })
+      await call('set_investment_cash_account', { account: 'Savings' })
+      const statement = (await call('account_statement', { account: 'Savings' })).structuredContent
+      const shown = (await call('list_accounts')).structuredContent.items.find((a: { name: string }) => a.name === 'Savings')
+      expect(statement.movements.map((m: { type: string }) => m.type)).toEqual(['transferIn', 'investmentBuy', 'transferOut'])
+      expect(statement.closingBalance).toBe(shown.balance)
+      expect(statement.closingBalance).toBe(300 - 100 - 50)
+    })
+
+    it('gives every balance on a past date', async () => {
+      const result = (await call('balances_on', { date: '2026-11-05' })).structuredContent
+      expect(result.accounts).toEqual([
+        { name: 'BBVA', balance: 2659.5 },
+        { name: 'Savings', balance: 300 },
+      ])
+      expect(result.total).toBe(2959.5)
+    })
+
+    it('totals income and expenses, leaving transfers out, grouped on request', async () => {
+      const november = (await call('totals', { month: '2026-11' })).structuredContent
+      expect(november).toEqual({ income: 0, expenses: 50, net: -50, count: 2 })
+
+      const byName = (await call('totals', { kind: 'expense', groupBy: 'name' })).structuredContent
+      expect(byName.groups).toEqual([{ name: 'Mercadona', income: 0, expenses: 50, net: -50, count: 2 }])
+
+      const byMonth = (await call('totals', { groupBy: 'month' })).structuredContent
+      expect(byMonth.groups.map((g: { month: string; net: number }) => [g.month, g.net])).toEqual([
+        ['2026-10', 2000],
+        ['2026-11', -50],
+      ])
+    })
+
+    it('pages through search results', async () => {
+      const first = (await call('search_transactions', { limit: 2 })).structuredContent
+      expect(first).toMatchObject({ total: 3, hasMore: true })
+      const rest = (await call('search_transactions', { limit: 2, offset: 2 })).structuredContent
+      expect(rest.hasMore).toBe(false)
+      expect(rest.rows).toHaveLength(1)
+    })
+  })
 })
 

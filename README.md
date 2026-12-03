@@ -89,7 +89,9 @@ The API serves an MCP server at `/mcp` that can do what the app can:
 add, edit, search and delete expenses, income and transfers; create, edit,
 archive and restore accounts and categories; set budgets; manage recurring
 series; add investment orders, set targets and link the cash account; and
-read month summaries, budgets, net worth and the portfolio. Amounts are
+read month summaries, budgets, net worth and the portfolio. For questions
+about the money itself there are account statements with a running balance,
+every balance on any past date, and totals over any filter. Amounts are
 euros, and accounts, categories and funds are referred to by name. It uses
 the same access key as the app.
 

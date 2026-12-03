@@ -26,7 +26,10 @@ const INSTRUCTIONS =
   'months are YYYY-MM. Refer to accounts and categories by name. Call list_accounts and list_categories ' +
   'before adding entries if you are unsure which names exist. Transfers between accounts are not income or ' +
   'expenses: use add_transfer for them. Archiving an account or category hides it from new entries but keeps ' +
-  'its history; restore_* brings it back. Edits to a recurring series affect future postings only.'
+  'its history; restore_* brings it back. Edits to a recurring series affect future postings only. ' +
+  'For sums use totals rather than adding up search results; to see how an account reached its balance use ' +
+  'account_statement; for balances on a past date use balances_on. Searches return a page: pass offset to ' +
+  'read the rest while hasMore is true.'
 
 class ToolError extends Error {}
 
@@ -251,10 +254,11 @@ const TOOLS = [
       category: z.string().optional(),
       search: z.string().max(120).optional(),
       limit: z.number().int().min(1).max(200).default(50),
+      offset: z.number().int().min(0).default(0).describe('Rows to skip, for the next page'),
     }),
     readOnly: true,
     run: async (args, call) => {
-      const params = new URLSearchParams({ limit: String(args.limit) })
+      const params = new URLSearchParams({ limit: String(args.limit), offset: String(args.offset) })
       for (const key of ['month', 'from', 'to', 'kind', 'search'] as const) {
         if (args[key]) params.set(key, args[key])
       }
@@ -272,10 +276,11 @@ const TOOLS = [
           categoryName: string | null
           accountName: string
         }[]
-        total?: number
+        total: number
       }>(await call(`/transactions?${params}`))
       return {
         total: page.total,
+        hasMore: args.offset + page.rows.length < page.total,
         rows: page.rows.map((r) => ({
           id: r.id,
           date: r.occurredOn,
@@ -474,10 +479,11 @@ const TOOLS = [
       account: z.string().optional().describe('Either side of the transfer'),
       search: z.string().max(120).optional(),
       limit: z.number().int().min(1).max(200).default(50),
+      offset: z.number().int().min(0).default(0).describe('Rows to skip, for the next page'),
     }),
     readOnly: true,
     run: async (args, call) => {
-      const params = new URLSearchParams({ limit: String(args.limit) })
+      const params = new URLSearchParams({ limit: String(args.limit), offset: String(args.offset) })
       for (const key of ['month', 'from', 'to', 'search'] as const) {
         if (args[key]) params.set(key, args[key])
       }
@@ -496,6 +502,7 @@ const TOOLS = [
       }>(await call(`/transfers?${params}`))
       return {
         total: page.total,
+        hasMore: args.offset + page.rows.length < page.total,
         rows: page.rows.map((t) => ({
           id: t.id,
           date: t.occurredOn,
@@ -1138,6 +1145,161 @@ const TOOLS = [
       return rows
         .filter((r) => !args.fromMonth || r.capturedOn.slice(0, 7) >= args.fromMonth)
         .map((r) => ({ month: r.capturedOn.slice(0, 7), netWorth: euros(r.amountCents) }))
+    },
+  }),
+
+  /* ----------------------------------------------------------- ledger --- */
+
+  tool({
+    name: 'account_statement',
+    title: 'Account statement',
+    description:
+      'Every movement on one account, oldest first, with the balance after each: income, expenses, transfers ' +
+      'in and out, and fund buys and sells while the account holds the investment cash. Gives the opening ' +
+      'balance before the period, the closing balance at its end, and what went in and out. Use it to explain ' +
+      'or reconcile a balance. Pick a month, or from/to (either may be left open); none means all history.',
+    input: z.object({
+      account: z.string(),
+      month: month.optional(),
+      from: isoDate.optional(),
+      to: isoDate.optional(),
+    }),
+    readOnly: true,
+    run: async (args, call) => {
+      const account = resolve(await accountsOf(call, true), args.account, 'account')
+      const params = new URLSearchParams()
+      for (const key of ['month', 'from', 'to'] as const) if (args[key]) params.set(key, args[key])
+      const statement = await json<{
+        accountName: string
+        from: string | null
+        to: string | null
+        openingBalanceCents: number
+        closingBalanceCents: number
+        inCents: number
+        outCents: number
+        truncated: boolean
+        movements: {
+          id: string
+          date: string
+          type: string
+          amountCents: number
+          balanceAfterCents: number
+          name: string | null
+          category: string | null
+          counterparty: string | null
+        }[]
+      }>(await call(`/accounts/${encodeURIComponent(account.id)}/statement?${params}`))
+      return {
+        account: statement.accountName,
+        from: statement.from,
+        to: statement.to,
+        openingBalance: euros(statement.openingBalanceCents),
+        totalIn: euros(statement.inCents),
+        totalOut: euros(statement.outCents),
+        closingBalance: euros(statement.closingBalanceCents),
+        movementCount: statement.movements.length,
+        ...(statement.truncated
+          ? { truncated: 'Only the first 2000 movements; narrow the dates for the rest' }
+          : {}),
+        movements: statement.movements.map((m) => ({
+          id: m.id,
+          date: m.date,
+          type: m.type,
+          amount: euros(m.amountCents),
+          balanceAfter: euros(m.balanceAfterCents),
+          ...(m.name ? { name: m.name } : {}),
+          ...(m.category ? { category: m.category } : {}),
+          ...(m.counterparty ? { counterparty: m.counterparty } : {}),
+        })),
+      }
+    },
+  }),
+
+  tool({
+    name: 'balances_on',
+    title: 'Balances on a date',
+    description:
+      'What every account held at the end of a given day, and their sum. Archived accounts are included ' +
+      'and marked. The sum excludes fund value; net_worth_history has month-end net worth with it.',
+    input: z.object({ date: isoDate }),
+    readOnly: true,
+    run: async ({ date }, call) => {
+      const rows = await json<
+        { name: string; archived: boolean; holdsInvestmentCash: boolean; balanceCents: number }[]
+      >(await call(`/analytics/balances?date=${date}`))
+      return {
+        date,
+        total: euros(rows.reduce((sum, r) => sum + r.balanceCents, 0)),
+        accounts: rows.map((r) => ({
+          name: r.name,
+          balance: euros(r.balanceCents),
+          ...(r.archived ? { archived: true } : {}),
+          ...(r.holdsInvestmentCash ? { holdsInvestmentCash: true } : {}),
+        })),
+      }
+    },
+  }),
+
+  tool({
+    name: 'totals',
+    title: 'Totals',
+    description:
+      'Sums income and expenses over any filter: a month or from/to, kind, account, category, or text in the ' +
+      'name. Optionally broken down by category, name (the shop or source), account or month. Transfers are ' +
+      'never income or expense, so they are not counted. Prefer this to adding up search results.',
+    input: z.object({
+      month: month.optional(),
+      from: isoDate.optional(),
+      to: isoDate.optional(),
+      kind: z.enum(['expense', 'income']).optional(),
+      account: z.string().optional(),
+      category: z.string().optional(),
+      search: z.string().max(120).optional(),
+      groupBy: z.enum(['none', 'category', 'name', 'account', 'month']).default('none'),
+    }),
+    readOnly: true,
+    run: async (args, call) => {
+      const params = new URLSearchParams({ groupBy: args.groupBy })
+      for (const key of ['month', 'from', 'to', 'kind', 'search'] as const)
+        if (args[key]) params.set(key, args[key])
+      if (args.account)
+        params.set('accountId', resolve(await accountsOf(call, true), args.account, 'account').id)
+      if (args.category) {
+        params.set(
+          'categoryId',
+          resolve(await categoriesOf(call, args.kind, true), args.category, 'category').id,
+        )
+      }
+      const totals = await json<{
+        incomeCents: number
+        expenseCents: number
+        netCents: number
+        count: number
+        groups?: {
+          key: string | null
+          incomeCents: number
+          expenseCents: number
+          netCents: number
+          count: number
+        }[]
+      }>(await call(`/analytics/totals?${params}`))
+      return {
+        income: euros(totals.incomeCents),
+        expenses: euros(totals.expenseCents),
+        net: euros(totals.netCents),
+        count: totals.count,
+        ...(totals.groups
+          ? {
+              groups: totals.groups.map((g) => ({
+                [args.groupBy]: g.key,
+                income: euros(g.incomeCents),
+                expenses: euros(g.expenseCents),
+                net: euros(g.netCents),
+                count: g.count,
+              })),
+            }
+          : {}),
+      }
     },
   }),
 ]

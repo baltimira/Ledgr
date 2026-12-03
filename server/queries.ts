@@ -121,10 +121,12 @@ const TRANSFER_SORT_SQL: Record<TransferSort, string> = {
   note: "coalesce(r.note, '')",
 }
 
-export async function listTransactions(
-  db: DB,
-  query: TransactionQuery,
-): Promise<Page<TransactionRow>> {
+/** The WHERE clauses shared by the transaction list and its totals, so the
+ *  two can never disagree about which rows a filter matches. Expects the
+ *  aliases t (transactions), a (accounts) and c (categories). */
+export function transactionFilter(
+  query: Pick<TransactionQuery, 'month' | 'from' | 'to' | 'kind' | 'accountId' | 'categoryId' | 'search'>,
+): { where: string[]; params: unknown[] } {
   const where: string[] = []
   const params: unknown[] = []
 
@@ -158,6 +160,14 @@ export async function listTransactions(
     const term = `%${query.search}%`
     params.push(term, term, term)
   }
+  return { where, params }
+}
+
+export async function listTransactions(
+  db: DB,
+  query: TransactionQuery,
+): Promise<Page<TransactionRow>> {
+  const { where, params } = transactionFilter(query)
 
   // Accounts and categories join without a deletedAt filter: a soft-deleted
   // one must still render its name in the history it belongs to.
