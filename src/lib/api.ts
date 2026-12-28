@@ -10,6 +10,7 @@ import type {
   Holding,
   ImportOrdersResult,
   InvestmentOrderRow,
+  McpStatus,
   MonthlyContribution,
   MonthlyTotals,
   NetWorthSnapshot,
@@ -55,6 +56,9 @@ const API_BASE = import.meta.env.VITE_API_URL ?? ''
 export function apiUrl(path: string): string {
   return `${API_BASE}/api${path}`
 }
+
+/** Agents connect to the Worker itself; Vite's dev proxy only forwards /api. */
+export const MCP_URL = `${API_BASE || 'http://localhost:8787'}/mcp`
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const key = getAccessKey()
@@ -198,6 +202,10 @@ export const api = {
     refreshPrices: () => send<{ updated: number }>('POST', '/investments/prices/refresh'),
     setAccount: (input: InvestmentAccountInput) =>
       send<{ ok: true }>('PUT', '/investments/account', input),
+  },
+
+  mcp: {
+    status: () => request<McpStatus>('/mcp'),
   },
 
   jobs: {

@@ -3,6 +3,7 @@ import { today } from './db.ts'
 import { ICON_NAMES } from '../shared/icons.ts'
 import { ORDER_KINDS, FREQUENCIES } from '../shared/schemas.ts'
 import { parseScaledDecimal } from '../shared/brokerOrders.ts'
+import type { McpToolSummary } from '../shared/types.ts'
 
 /*
  * A Model Context Protocol server over Streamable HTTP, stateless and JSON-only:
@@ -1319,6 +1320,13 @@ const TOOL_LIST = TOOLS.map((t) => {
     },
   }
 })
+
+/** What the app's Integrations screen shows, read from the same list agents get. */
+export const MCP_TOOL_SUMMARIES: McpToolSummary[] = TOOLS.map((t) => ({
+  name: t.name,
+  title: t.title,
+  access: t.readOnly ? 'read' : t.destructive ? 'delete' : 'write',
+}))
 
 interface RpcRequest {
   jsonrpc: '2.0'
