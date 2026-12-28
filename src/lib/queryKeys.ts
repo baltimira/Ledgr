@@ -12,6 +12,7 @@ export const queryKeys = {
   byCategory: (month: string, kind: string) =>
     ['analytics', 'by-category', month, kind] as const,
   budgetStatus: (month: string) => ['analytics', 'budget-status', month] as const,
+  mcp: () => ['mcp'] as const,
   investments: {
     summary: () => ['investments', 'summary'] as const,
     holdings: () => ['investments', 'holdings'] as const,

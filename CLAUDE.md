@@ -179,7 +179,7 @@ Minimize comments. Explain non-obvious logic only — never restate what the cod
 
 ## Screens
 
-Dashboard, Transactions, Accounts, Categories, Budgets, Recurring and Investments are built.
+Dashboard, Transactions, Accounts, Categories, Budgets, Recurring, Investments and Integrations are built.
 Routes are code-split (`React.lazy` in `src/App.tsx`, one `<Suspense>` boundary in `AppShell`):
 the dashboard alone pulls in ECharts and the tables pull in TanStack Table, so loading both up
 front would make the first paint wait on code the screen in front of you does not use.
@@ -208,11 +208,13 @@ the one the record already holds. Otherwise the pick silently disappears from it
 
 ## Out of scope for this phase
 
-Mobile-optimized UI and quick-input flows. The **Goals**, **AI agent**, **Integrations** and
+Mobile-optimized UI and quick-input flows. The **Goals**, **AI agent** and
 **Reports** routes exist as placeholder tabs so the nav is complete, but none is built, Goals
 has no data model at all. Don't build toward them speculatively.
 
 The **MCP server** is built: `server/mcp.ts`, served at `/mcp` on the Worker behind the same
 `API_TOKEN`. Stateless Streamable HTTP, JSON responses only, no SDK. Its tools call the app's own
 API in-process rather than the queries, so the API's validation stays the only copy of the rules:
-add a tool there, not a parallel write path.
+add a tool there, not a parallel write path. The Integrations screen (`src/pages/Integrations.tsx`)
+reads its status and tool list from `GET /api/mcp`, which is derived from that same list. It never
+prints the access key: snippets carry a placeholder.

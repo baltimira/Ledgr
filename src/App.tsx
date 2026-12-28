@@ -1,8 +1,9 @@
 import { lazy } from 'react'
 import { Route, Routes } from 'react-router'
-import { ChartPie, Flag, Plug, Sparkles } from 'lucide-react'
+import { ChartPie, Flag } from 'lucide-react'
 import { AppShell } from '@/components/layout/AppShell'
 import { QuickActionsProvider } from '@/features/quick-actions/QuickActions'
+import { Agent } from '@/pages/Agent'
 import { Placeholder } from '@/pages/Placeholder'
 
 /*
@@ -18,6 +19,7 @@ const Categories = lazy(() => import('@/pages/Categories'))
 const Budgets = lazy(() => import('@/pages/Budgets'))
 const Recurring = lazy(() => import('@/pages/Recurring'))
 const Investments = lazy(() => import('@/pages/Investments'))
+const Integrations = lazy(() => import('@/pages/Integrations'))
 
 export default function App() {
   return (
@@ -41,26 +43,8 @@ export default function App() {
           />
           <Route path="recurring" element={<Recurring />} />
           <Route path="investments" element={<Investments />} />
-          <Route
-            path="agent"
-            element={
-              <Placeholder
-                icon={Sparkles}
-                title="The agent lands here"
-                description="Ask where the money went and get an answer that reads the ledger rather than guessing at it."
-              />
-            }
-          />
-          <Route
-            path="integrations"
-            element={
-              <Placeholder
-                icon={Plug}
-                title="Integrations land here"
-                description="An MCP server exposing accounts, categories and transactions, so other tools can read the ledger and post to it."
-              />
-            }
-          />
+          <Route path="agent" element={<Agent />} />
+          <Route path="integrations" element={<Integrations />} />
           <Route
             path="reports"
             element={

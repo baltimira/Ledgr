@@ -245,3 +245,15 @@ export interface ImportOrdersResult {
   skipped: number
   newFunds: number
 }
+
+export interface McpToolSummary {
+  name: string
+  title: string
+  access: 'read' | 'write' | 'delete'
+}
+
+export interface McpStatus {
+  /** False only on a local server with no API_TOKEN, which serves open. */
+  requiresKey: boolean
+  tools: McpToolSummary[]
+}

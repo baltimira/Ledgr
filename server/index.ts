@@ -3,7 +3,8 @@ import { cors } from 'hono/cors'
 import { createMiddleware } from 'hono/factory'
 import { createApi } from './api.ts'
 import { runJobs } from './jobs.ts'
-import { handleMcp } from './mcp.ts'
+import { handleMcp, MCP_TOOL_SUMMARIES } from './mcp.ts'
+import type { McpStatus } from '../shared/types.ts'
 
 /** API_TOKEN is a Worker secret (`wrangler secret put API_TOKEN`), so it is
  *  not in the generated wrangler.toml types. */
@@ -112,6 +113,10 @@ app.all('/mcp', requireKey, (c) => {
     ),
   )
 })
+
+app.get('/api/mcp', (c) =>
+  c.json<McpStatus>({ requiresKey: Boolean(c.env.API_TOKEN), tools: MCP_TOOL_SUMMARIES }),
+)
 
 app.route('/api', api)
 app.get('/', (c) => c.text('Ledgr API — the frontend is served from Pages, not here.'))

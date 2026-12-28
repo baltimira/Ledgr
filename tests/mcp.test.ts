@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { newId, type DB } from '../server/db.ts'
 import worker from '../server/index.ts'
+import type { McpStatus } from '../shared/types.ts'
 
 const db: DB = env.DB
 const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext
@@ -91,6 +92,19 @@ describe('the MCP server', () => {
     expect((await rpc('tools/list', undefined, { url: remote, token: 'k' })).status).toBe(401)
     const authed = await rpc('tools/list', undefined, { url: remote, token: 'k', headers: { authorization: 'Bearer k' } })
     expect(authed.status).toBe(200)
+  })
+
+  it('reports itself to the app, behind the same key', async () => {
+    const status = (token?: string, headers?: Record<string, string>) =>
+      worker.fetch(new Request('http://localhost:8787/api/mcp', { headers }), { ...env, API_TOKEN: token }, ctx)
+    expect((await status('k')).status).toBe(401)
+    const keyed = (await (await status('k', { authorization: 'Bearer k' })).json()) as McpStatus
+    const open = (await (await status()).json()) as McpStatus
+    expect([keyed.requiresKey, open.requiresKey]).toEqual([true, false])
+    const served = (await rpc('tools/list')).body.result.tools.map((t: { name: string }) => t.name)
+    expect(keyed.tools.map((t) => t.name)).toEqual(served)
+    const access = Object.fromEntries(keyed.tools.map((t) => [t.name, t.access]))
+    expect(access).toMatchObject({ list_accounts: 'read', add_transaction: 'write', delete_transaction: 'delete' })
   })
 
   it('refuses requests from a foreign web page', async () => {

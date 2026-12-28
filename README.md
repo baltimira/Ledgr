@@ -98,6 +98,9 @@ the same access key as the app.
 - Deployed: `https://<your-worker>.workers.dev/mcp` with your `API_TOKEN`.
 - Local: `http://localhost:8787/mcp` while `npm run dev` runs, no key needed.
 
+The app's Integrations screen shows whether the server is up, every tool it
+offers, and these same snippets with your real address filled in.
+
 **Claude Code**
 
 ```
